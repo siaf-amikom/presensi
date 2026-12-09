@@ -107,7 +107,7 @@
       .sig-canvas-box{height:360px}
     }
   </style>
-<script src="/_aistudio-iframe.js?v=659ba4cc"></script></head>
+<script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
   <main class="wrap">
     <section class="card">
@@ -220,7 +220,10 @@
     const SAVED_EMAIL_KEY = 'siaf_presensi_last_email';
 
     let ink = false, canvas = null, ctx = null, drawing = false, activeInputKind = null, activeTouchId = null, activePointerId = null, lastTouchTs = 0, lastX = 0, lastY = 0, canvasRatio = 1, lastCssW = 0, lastCssH = 0, canvasResizeObserver = null;
-    let attendedParticipants = [], allNames = [], knownEmailSet = new Set(), forceShowEmailInput = false, savedBrowserEmail = '', formWired = false, agendaLoadedFromServer = false;
+    let attendedParticipants = [], allNames = [], knownEmailSet = new Set(), savedBrowserEmail = '', formWired = false, agendaLoadedFromServer = false;
+    let emailManuallyEdited = false, emailAutoSource = '', emailLookupSeq = 0, emailLookupTimer = null;
+    const emailLookupCache = new Map();
+    function isValidEmailFormat(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || '').trim()); }
     try { savedBrowserEmail = String(window.localStorage.getItem(SAVED_EMAIL_KEY) || '').trim().toLowerCase(); } catch (ignore) {}
 
     function normalizePersonName(v){ return String(v || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('id-ID'); }
@@ -308,8 +311,16 @@
     }
 
     // Pemanggilan API Google Apps Script TANPA cookie Google (credentials: 'omit') -> 100% kebal error multi-login!
-    async function apiGet(apiName, retryCount){
-      const url = RESOLVED_API_URL + '?api=' + encodeURIComponent(apiName) + '&token=' + encodeURIComponent(TOKEN) + '&_t=' + Date.now();
+    async function apiGet(apiName, retryCount, extraParams){
+      let url = RESOLVED_API_URL + '?api=' + encodeURIComponent(apiName) + '&token=' + encodeURIComponent(TOKEN);
+      if (extraParams && typeof extraParams === 'object') {
+        Object.keys(extraParams).forEach(k => {
+          if (extraParams[k] != null && extraParams[k] !== '') {
+            url += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(String(extraParams[k]));
+          }
+        });
+      }
+      url += '&_t=' + Date.now();
       let res;
       try {
         res = await fetchWithTimeout(url, {
@@ -320,7 +331,7 @@
         }, 16000);
       } catch (netErr) {
         if ((retryCount || 0) < 1) {
-          return apiGet(apiName, (retryCount || 0) + 1);
+          return apiGet(apiName, (retryCount || 0) + 1, extraParams);
         }
         throw new Error(netErr && netErr.name === 'AbortError'
           ? 'Koneksi ke server SIAF terlalu lama merespons. Silakan ketuk Muat Ulang.'
@@ -434,7 +445,7 @@
       const cnt = document.getElementById('personCount');
       if (cnt) cnt.textContent = q ? (filtered.length + ' nama cocok dari ' + allNames.length + ' peserta.') : (allNames.length + ' nama peserta terdaftar.');
     }
-    function updateEmailAutoHint(){
+    function updateEmailAutoHint(customHint){
       const person = document.getElementById('person');
       const emailEl = document.getElementById('email');
       const emailHintEl = document.getElementById('emailAutoHint');
@@ -445,34 +456,90 @@
       const picked = person ? person.value : '';
       const hasKnownDbEmail = Boolean(picked && knownEmailSet.has(normalizePersonName(picked)));
       const typedEmail = emailEl ? emailEl.value.trim() : '';
-      if (hasKnownDbEmail && !typedEmail && !forceShowEmailInput) {
-        if (emailKnownBadge) emailKnownBadge.classList.remove('hidden');
-        if (emailInputWrap) emailInputWrap.classList.add('hidden');
-        return;
-      }
       if (emailKnownBadge) emailKnownBadge.classList.add('hidden');
       if (emailInputWrap) emailInputWrap.classList.remove('hidden');
       if (emailSavedChipWrap && emailSavedChip) {
-        if (savedBrowserEmail && !typedEmail && !hasKnownDbEmail) {
-          emailSavedChip.textContent = '⚡ Pakai email browser ini: ' + savedBrowserEmail;
+        if (isValidEmailFormat(savedBrowserEmail) && !typedEmail && !hasKnownDbEmail) {
+          emailSavedChip.textContent = '⚡ Pakai email perangkat ini: ' + savedBrowserEmail;
           emailSavedChipWrap.classList.remove('hidden');
         } else {
           emailSavedChipWrap.classList.add('hidden');
         }
       }
       if (!emailHintEl) return;
+      if (customHint) {
+        emailHintEl.style.color = '#54258a';
+        emailHintEl.textContent = customHint;
+        return;
+      }
       if (typedEmail) {
         emailHintEl.style.color = '#0f6848';
-        emailHintEl.textContent = '✓ Alamat email akan disimpan untuk pengiriman e-sertifikat.';
+        if (emailAutoSource === 'siaf') {
+          emailHintEl.textContent = '✓ Alamat email terdeteksi otomatis dari database SIAF (dapat diubah bila perlu).';
+        } else if (emailAutoSource === 'browser') {
+          emailHintEl.textContent = '✓ Alamat email dari perangkat ini terdeteksi otomatis (ketuk kolom jika ingin mengganti).';
+        } else {
+          emailHintEl.textContent = '✓ Alamat email akan disimpan untuk pengiriman e-sertifikat.';
+        }
         return;
       }
       if (hasKnownDbEmail) {
         emailHintEl.style.color = '#0f6848';
-        emailHintEl.textContent = '✓ Email peserta ini sudah tercatat di database SIAF (kosongkan untuk memakai email SIAF, atau isi email lain).';
+        emailHintEl.textContent = '✓ Email peserta ini tercatat di database SIAF (kosongkan untuk memakai email SIAF, atau isi email lain).';
         return;
       }
       emailHintEl.style.color = '';
       emailHintEl.textContent = 'Ketuk kolom email di atas untuk memilih saran autofill dari browser HP Anda, atau ketik manual untuk pengiriman e-sertifikat.';
+    }
+    function lookupEmailForName(rawName, immediate){
+      const emailEl = document.getElementById('email');
+      const clean = String(rawName || '').trim().replace(/\s+/g, ' ');
+      const nk = normalizePersonName(clean);
+      if (emailLookupTimer) { clearTimeout(emailLookupTimer); emailLookupTimer = null; }
+      if (!nk || nk.length < 3) {
+        if (!emailManuallyEdited && emailAutoSource === 'siaf' && emailEl) {
+          const fallback = isValidEmailFormat(savedBrowserEmail) ? savedBrowserEmail : '';
+          emailEl.value = fallback;
+          emailAutoSource = fallback ? 'browser' : '';
+        }
+        updateEmailAutoHint();
+        return;
+      }
+      const applyResult = foundEmail => {
+        if (emailManuallyEdited || !emailEl) return;
+        if (isValidEmailFormat(foundEmail)) {
+          emailEl.value = foundEmail;
+          emailAutoSource = 'siaf';
+          clearEmailValidation();
+        } else if (emailAutoSource === 'siaf') {
+          const fallback = isValidEmailFormat(savedBrowserEmail) ? savedBrowserEmail : '';
+          emailEl.value = fallback;
+          emailAutoSource = fallback ? 'browser' : '';
+        }
+        updateEmailAutoHint();
+      };
+      if (emailLookupCache.has(nk)) {
+        applyResult(emailLookupCache.get(nk));
+        return;
+      }
+      const runLookup = async () => {
+        if (!RESOLVED_API_URL || !TOKEN) return;
+        const seq = ++emailLookupSeq;
+        if (!emailManuallyEdited && (knownEmailSet.has(nk) || immediate)) {
+          updateEmailAutoHint('Memeriksa alamat email di database SIAF…');
+        }
+        try {
+          const res = await apiGet('presensi-email', 0, { name: clean });
+          if (seq !== emailLookupSeq) return;
+          const found = res && res.found && isValidEmailFormat(res.email) ? String(res.email).trim().toLowerCase() : '';
+          emailLookupCache.set(nk, found);
+          applyResult(found);
+        } catch (ignore) {
+          if (seq === emailLookupSeq) updateEmailAutoHint();
+        }
+      };
+      if (immediate) runLookup();
+      else emailLookupTimer = setTimeout(runLookup, 420);
     }
     function syncModeHighlight(){
       const person = document.getElementById('person');
@@ -770,10 +837,15 @@
       const results = document.getElementById('personResults');
       const selectedPill = document.getElementById('personSelected');
 
+      if (emailEl && !emailEl.value.trim() && isValidEmailFormat(savedBrowserEmail)) {
+        emailEl.value = savedBrowserEmail;
+        emailAutoSource = 'browser';
+        emailManuallyEdited = false;
+      }
+
       if (search && results) {
         search.addEventListener('input', () => {
           person.value = '';
-          forceShowEmailInput = false;
           if (selectedPill) { selectedPill.classList.add('hidden'); selectedPill.textContent = ''; }
           clearNameValidation();
           syncModeHighlight();
@@ -788,33 +860,32 @@
           person.value = name;
           manual.value = '';
           search.value = name;
-          forceShowEmailInput = false;
-          if (knownEmailSet.has(normalizePersonName(name)) && emailEl && emailEl.value.trim() === savedBrowserEmail) {
-            emailEl.value = '';
-          }
           try { search.blur(); } catch (ignore) {}
           if (selectedPill) { selectedPill.textContent = '✓ Terpilih: ' + name; selectedPill.classList.remove('hidden'); }
           clearNameValidation();
           syncModeHighlight();
           renderNameResults();
+          lookupEmailForName(name, true);
         });
       }
       if (manual) {
         manual.addEventListener('input', () => {
           if (manual.value.trim()) {
             if (person) person.value = '';
-            forceShowEmailInput = false;
             if (search) search.value = '';
             if (selectedPill) { selectedPill.classList.add('hidden'); selectedPill.textContent = ''; }
             if (search && results) renderNameResults();
           }
           clearNameValidation();
           syncModeHighlight();
+          lookupEmailForName(manual.value, false);
+        });
+        manual.addEventListener('blur', () => {
+          if (manual.value.trim()) lookupEmailForName(manual.value, true);
         });
       }
       if (emailChangeBtn) {
         emailChangeBtn.addEventListener('click', () => {
-          forceShowEmailInput = true;
           updateEmailAutoHint();
           if (emailEl) emailEl.focus();
         });
@@ -823,13 +894,21 @@
         emailSavedChip.addEventListener('click', () => {
           if (emailEl && savedBrowserEmail) {
             emailEl.value = savedBrowserEmail;
+            emailAutoSource = 'browser';
+            emailManuallyEdited = false;
             clearEmailValidation();
             updateEmailAutoHint();
           }
         });
       }
       if (emailEl) {
-        emailEl.addEventListener('input', () => { clearEmailValidation(); updateEmailAutoHint(); });
+        emailEl.addEventListener('input', () => {
+          const v = emailEl.value.trim();
+          emailManuallyEdited = Boolean(v);
+          emailAutoSource = v ? 'manual' : '';
+          clearEmailValidation();
+          updateEmailAutoHint();
+        });
       }
       document.getElementById('attendanceForm').addEventListener('submit', submitForm);
       updateEmailAutoHint();
