@@ -5,9 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#54258a">
   <meta name="robots" content="noindex,nofollow">
+  <link rel="dns-prefetch" href="https://script.google.com">
+  <link rel="dns-prefetch" href="https://script.googleusercontent.com">
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <title>Presensi Online | SIAF</title>
   <style>
-    /* MOBILE-FIRST DESIGN (100% Bebas Cookie Google & Multi-Login Browser HP) */
+    /* MOBILE-FIRST DESIGN (Langsung Tampil 0ms + 100% Bebas Cookie Google & Multi-Login Browser HP) */
     *,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
     html{font-size:16px;-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior-y:contain}
     body{margin:0;padding:0;background:#f4f1f9;color:#231b32;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;min-height:100vh;overscroll-behavior-y:contain}
@@ -19,6 +23,9 @@
     .meta{font-size:13.5px;color:#ede4f9;line-height:1.5;font-weight:500}
     .state{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:5px 12px;border-radius:999px;background:rgba(22,132,91,.95);color:#ecfdf5;font-size:12px;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 8px rgba(0,0,0,.15)}
     .state::before{content:"";width:7px;height:7px;border-radius:50%;background:#6ee7b7;box-shadow:0 0 0 3px rgba(110,231,183,.3)}
+    .state.syncing{background:rgba(255,255,255,.16);color:#f3ebff}
+    .state.syncing::before{background:#fde68a;box-shadow:0 0 0 3px rgba(253,230,138,.28);animation:pulseDot 1.1s ease-in-out infinite}
+    @keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.85)}}
     .section-box{background:#faf8fd;border:1.5px solid #e6dff0;border-radius:14px;padding:14px;margin-bottom:14px}
     .section-box.active-mode{border-color:#54258a;background:#f7f3fc;box-shadow:0 0 0 3px rgba(84,37,138,.08)}
     label{display:block;font-size:15px;font-weight:750;color:#271f36;margin:0 0 8px}
@@ -78,10 +85,6 @@
     .attended-name{font-size:14px;font-weight:700;color:#231b32;overflow-wrap:anywhere}
     .attended-time{font-size:12px;font-weight:600;color:#16845b;background:#e8f6ef;padding:3px 9px;border-radius:999px;white-space:nowrap;flex-shrink:0}
     .attended-empty{padding:16px 10px;text-align:center;color:#777184;font-size:13.5px;background:#fff;border-radius:11px;border:1px dashed #d8cfe8}
-    .loading-skeleton{display:grid;gap:12px;margin-top:6px}
-    .sk-line{height:56px;border-radius:14px;background:linear-gradient(90deg,#f3eef9 25%,#ebe2f6 50%,#f3eef9 75%);background-size:200% 100%;animation:skShimmer 1.3s ease-in-out infinite}
-    .sk-line.tall{height:210px}
-    @keyframes skShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
     .popup-backdrop{position:fixed;inset:0;background:rgba(20,12,34,.58);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:18px;z-index:999;opacity:1;animation:popupBackdropFadeIn .28s cubic-bezier(.22,1,.36,1) forwards;transition:opacity .2s ease,backdrop-filter .2s ease}
     .popup-backdrop.is-closing{opacity:0;pointer-events:none}
     .popup-card{width:100%;max-width:390px;background:#fff;border-radius:22px;padding:28px 22px 22px;text-align:center;box-shadow:0 24px 60px rgba(20,12,34,.32),0 0 0 1px rgba(255,255,255,.8) inset;transform-origin:center center;will-change:transform,opacity;animation:popupCardScaleUp .38s cubic-bezier(.22,1,.36,1) forwards;transition:transform .2s cubic-bezier(.4,0,.2,1),opacity .18s ease}
@@ -109,16 +112,67 @@
   <main class="wrap">
     <section class="card">
       <div id="content">
-        <div class="header-banner">
+        <div class="header-banner" id="headerBanner">
           <div class="brand">SIAF · ADMINISTRASI FAKULTAS</div>
-          <h1 class="title">Menyiapkan formulir presensi…</h1>
-          <div class="meta">Mohon tunggu sebentar.</div>
+          <h1 class="title" id="eventTitle">Presensi Online</h1>
+          <div class="meta" id="eventMeta">Silakan isi nama dan tanda tangan di bawah ini.</div>
+          <div class="state syncing" id="eventStateBadge">Memuat detail kegiatan…</div>
         </div>
-        <div class="loading-skeleton" aria-hidden="true">
-          <div class="sk-line"></div>
-          <div class="sk-line"></div>
-          <div class="sk-line tall"></div>
-        </div>
+        <div id="deviceLockBanner" class="device-lock-card hidden"></div>
+        <form id="attendanceForm" autocomplete="on" novalidate>
+          <div id="rosterBlock" class="hidden">
+            <div class="section-box" id="boxRegistered">
+              <label for="personSearch">Cari Nama Peserta Terdaftar</label>
+              <p class="sub-hint" id="rosterSubHint">Ketik nama Anda untuk memilih dari daftar peserta undangan.</p>
+              <input id="personSearch" type="search" autocomplete="off" placeholder="Ketik nama peserta…" aria-controls="personResults">
+              <select id="person" class="hidden" aria-hidden="true"><option value="">Pilih nama…</option></select>
+              <div id="personResults" class="name-results" role="listbox" aria-label="Hasil pencarian nama peserta"><div class="name-empty">Mulai ketik nama untuk melihat hasil.</div></div>
+              <p class="hint" id="personCount">Memuat daftar peserta…</p>
+              <div id="personSelected" class="selected-pill hidden"></div>
+            </div>
+            <div class="or">ATAU INPUT MANUAL</div>
+          </div>
+          <div class="section-box" id="boxManual">
+            <label for="manual" id="manualLabel">Nama Lengkap <span style="color:#dc2626">*</span></label>
+            <input id="manual" name="name" maxlength="160" autocomplete="name" placeholder="Ketik nama lengkap Anda…">
+            <div id="nameFieldError" class="field-error-text hidden"></div>
+          </div>
+          <div class="section-box" id="boxEmail">
+            <label for="email">Alamat Email <span style="font-weight:500;color:#6e657d;font-size:13px">(untuk pengiriman e-sertifikat)</span></label>
+            <div id="emailKnownBadge" class="selected-pill hidden" style="margin-top:0;margin-bottom:4px"><span>✓ Email otomatis diambil dari database SIAF</span><button type="button" id="emailChangeBtn" style="border:0;background:transparent;color:#0f6848;font-weight:800;font-size:12px;text-decoration:underline;cursor:pointer;padding:2px 4px">Ganti</button></div>
+            <div id="emailInputWrap">
+              <input id="email" name="email" type="email" inputmode="email" maxlength="160" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Ketuk untuk saran email browser atau ketik email…">
+              <div id="emailSavedChipWrap" class="hidden" style="margin-top:8px"><button type="button" id="emailSavedChip" style="width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1.5px dashed #b9a1d8;background:#f4eefb;color:#54258a;font-size:13px;font-weight:700;cursor:pointer"></button></div>
+              <p class="hint" id="emailAutoHint">Ketuk kolom di atas untuk autofill email dari browser HP Anda (atau otomatis dari SIAF bila nama terdaftar).</p>
+            </div>
+            <div id="emailFieldError" class="field-error-text hidden"></div>
+          </div>
+          <div class="sig-wrap">
+            <div class="sig-header">
+              <label>Tanda Tangan <span style="color:#dc2626">*</span></label>
+              <span id="sigStatus" class="sig-status">Belum ditandatangani</span>
+            </div>
+            <div class="sig" id="sigContainer">
+              <div class="sig-canvas-box">
+                <div class="sig-guide"><span>Area Tanda Tangan</span></div>
+                <canvas id="signature" width="640" height="680"></canvas>
+              </div>
+              <div class="sigfoot">
+                <span>Gunakan jari atau stylus pada kotak di atas</span>
+                <button type="button" class="clear" id="clearSignature">Hapus TTD</button>
+              </div>
+            </div>
+            <div id="sigFieldError" class="field-error-text hidden"></div>
+          </div>
+          <button class="submit" type="submit" id="send">Kirim Presensi</button>
+        </form>
+        <section class="attended-card" id="attendedSection">
+          <div class="attended-head">
+            <h2 class="attended-title">Peserta yang Sudah Presensi <span id="attendedCount" class="attended-count">0</span></h2>
+            <button type="button" id="attendedRefreshBtn" class="attended-refresh" onclick="refreshAttendedList()">↻ Segarkan</button>
+          </div>
+          <div id="attendedList" class="attended-list"><div class="attended-empty">Memuat daftar kehadiran…</div></div>
+        </section>
       </div>
       <div id="error" class="msg hidden"></div>
     </section>
@@ -136,11 +190,11 @@
 
   <script>
     // =========================================================================
-    // KONFIGURASI WAJIB (ISI 1 KALI SAJA SEBELUM UPLOAD KE CLOUDFLARE / GITHUB PAGES)
+    // KONFIGURASI WAJIB (ISI 1 KALI SAJA SEBELUM UPLOAD KE GITHUB PAGES)
     // Ganti teks di bawah dengan URL Web App Google Apps Script SIAF Anda yang berakhiran /exec
     // Contoh: 'https://script.google.com/macros/s/AKfycbxxxxxxxxxxxxxxxxxxxxxxxx/exec'
     // =========================================================================
-    const SIAF_API_URL = 'https://script.google.com/macros/s/AKfycbx77FkbxG4x2QF0Q6cfIda2n3_KYCuKxdmbQsC0YFrTs4NWtYXyOeznHcOx0Z5ZvdlHCg/exec';
+    const SIAF_API_URL = 'PASTE_URL_WEB_APP_EXEC_SIAF_DISINI';
 
     const APPS_SCRIPT_EXEC_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{10,160}\/exec$/i;
     function normalizeAppsScriptUrl(raw){
@@ -157,20 +211,40 @@
     const TOKEN = String(URL_PARAMS.get('token') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
     const CONFIGURED_API_URL = normalizeAppsScriptUrl(SIAF_API_URL);
     const QUERY_API_URL = normalizeAppsScriptUrl(URL_PARAMS.get('api') || '');
-    // Jika SIAF_API_URL sudah diisi admin, selalu pakai SIAF_API_URL (abaikan parameter ?api=).
     const RESOLVED_API_URL = APPS_SCRIPT_EXEC_RE.test(CONFIGURED_API_URL)
       ? CONFIGURED_API_URL
       : (APPS_SCRIPT_EXEC_RE.test(QUERY_API_URL) ? QUERY_API_URL : '');
 
     const DEVICE_LOCK_KEY = 'siaf_presensi_done_' + TOKEN;
+    const INFO_CACHE_KEY = 'siaf_presensi_info_v1_' + TOKEN;
+    const SAVED_EMAIL_KEY = 'siaf_presensi_last_email';
+
     let ink = false, canvas = null, ctx = null, drawing = false, activeInputKind = null, activeTouchId = null, activePointerId = null, lastTouchTs = 0, lastX = 0, lastY = 0, canvasRatio = 1, lastCssW = 0, lastCssH = 0, canvasResizeObserver = null;
-    let attendedParticipants = [], renderNameResultsRef = null;
+    let attendedParticipants = [], allNames = [], knownEmailSet = new Set(), forceShowEmailInput = false, savedBrowserEmail = '', formWired = false, agendaLoadedFromServer = false;
+    try { savedBrowserEmail = String(window.localStorage.getItem(SAVED_EMAIL_KEY) || '').trim().toLowerCase(); } catch (ignore) {}
 
     function normalizePersonName(v){ return String(v || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('id-ID'); }
     function isAlreadyAttended(name){
       const norm = normalizePersonName(name);
       if (!norm) return false;
       return attendedParticipants.some(p => normalizePersonName(p.name) === norm);
+    }
+    function readCachedInfo(){
+      if (!TOKEN) return null;
+      try {
+        const raw = window.localStorage.getItem(INFO_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || !parsed.data) return null;
+        if (Date.now() - Number(parsed.ts || 0) > 6 * 3600 * 1000) return null;
+        return parsed.data;
+      } catch (ignore) { return null; }
+    }
+    function writeCachedInfo(data){
+      if (!TOKEN || !data || typeof data !== 'object') return;
+      try {
+        window.localStorage.setItem(INFO_CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+      } catch (ignore) {}
     }
     function getDeviceLock(){
       if (!TOKEN) return null;
@@ -223,20 +297,40 @@
       return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
+    async function fetchWithTimeout(url, options, timeoutMs){
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), timeoutMs || 15000) : null;
+      try {
+        return await fetch(url, controller ? Object.assign({}, options, { signal: controller.signal }) : options);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
     // Pemanggilan API Google Apps Script TANPA cookie Google (credentials: 'omit') -> 100% kebal error multi-login!
-    async function apiGet(apiName){
+    async function apiGet(apiName, retryCount){
       const url = RESOLVED_API_URL + '?api=' + encodeURIComponent(apiName) + '&token=' + encodeURIComponent(TOKEN) + '&_t=' + Date.now();
-      const res = await fetch(url, {
-        method: 'GET',
-        credentials: 'omit',
-        redirect: 'follow',
-        cache: 'no-store'
-      });
+      let res;
+      try {
+        res = await fetchWithTimeout(url, {
+          method: 'GET',
+          credentials: 'omit',
+          redirect: 'follow',
+          cache: 'no-store'
+        }, 16000);
+      } catch (netErr) {
+        if ((retryCount || 0) < 1) {
+          return apiGet(apiName, (retryCount || 0) + 1);
+        }
+        throw new Error(netErr && netErr.name === 'AbortError'
+          ? 'Koneksi ke server SIAF terlalu lama merespons. Silakan ketuk Muat Ulang.'
+          : 'Gagal terhubung ke server SIAF. Periksa koneksi internet Anda lalu coba lagi.');
+      }
       const text = await res.text();
       let data = null;
       try { data = JSON.parse(text); } catch (ignore) {}
       if (!res.ok || !data || typeof data !== 'object') {
-        throw new Error('Server SIAF sedang sibuk atau belum merespons JSON yang valid. Silakan coba lagi.');
+        throw new Error('Server SIAF belum merespons data presensi. Pastikan Code.gs & Presensi.gs terbaru sudah di-deploy sebagai versi baru.');
       }
       if (data.ok === false) {
         throw new Error(data.error || 'Gagal memuat data presensi.');
@@ -245,16 +339,14 @@
     }
 
     async function apiPostSubmit(payload){
-      // Menggunakan text/plain agar menjadi CORS simple request (tanpa OPTIONS preflight)
-      // dan credentials: 'omit' agar browser tidak mengirim cookie akun Google.
-      const res = await fetch(RESOLVED_API_URL, {
+      const res = await fetchWithTimeout(RESOLVED_API_URL, {
         method: 'POST',
         credentials: 'omit',
         redirect: 'follow',
         cache: 'no-store',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(Object.assign({ action: 'presensi-submit' }, payload))
-      });
+      }, 25000);
       const text = await res.text();
       let data = null;
       try { data = JSON.parse(text); } catch (ignore) {}
@@ -275,6 +367,14 @@
       const err = document.getElementById('nameFieldError');
       if (err) { err.textContent = ''; err.classList.add('hidden'); }
       clearGlobalError();
+    }
+    function clearEmailValidation(){
+      const b = document.getElementById('boxEmail');
+      const e = document.getElementById('email');
+      const err = document.getElementById('emailFieldError');
+      if (b) b.classList.remove('field-invalid');
+      if (e) e.classList.remove('field-invalid');
+      if (err) { err.textContent = ''; err.classList.add('hidden'); }
     }
     function clearSignatureValidation(){
       const sigBox = document.getElementById('sigContainer');
@@ -316,12 +416,79 @@
         scrollToList();
       }, 180);
     }
+    function renderNameResults(){
+      const search = document.getElementById('personSearch');
+      const person = document.getElementById('person');
+      const results = document.getElementById('personResults');
+      if (!search || !results) return;
+      const q = search.value.trim().toLocaleLowerCase('id-ID');
+      const filtered = allNames.filter(n => n.toLocaleLowerCase('id-ID').includes(q));
+      const shown = q ? filtered.slice(0, 12) : [];
+      results.innerHTML = shown.length ? shown.map(n => {
+        const already = isAlreadyAttended(n);
+        if (already) {
+          return '<button type="button" class="name-result attended-disabled" role="option" aria-disabled="true" disabled><span>' + esc(n) + '</span><span class="attended-tag">✓ Sudah Presensi</span></button>';
+        }
+        return '<button type="button" class="name-result' + (person && person.value === n ? ' selected' : '') + '" role="option" aria-selected="' + (person && person.value === n ? 'true' : 'false') + '" data-name="' + esc(n) + '"><span>' + esc(n) + '</span></button>';
+      }).join('') : '<div class="name-empty">' + (q ? (filtered.length ? 'Tidak ada hasil yang cocok.' : 'Nama tidak ditemukan. Silakan isi pada kolom Nama Lengkap di bawah.') : 'Mulai ketik nama untuk melihat daftar.') + '</div>';
+      const cnt = document.getElementById('personCount');
+      if (cnt) cnt.textContent = q ? (filtered.length + ' nama cocok dari ' + allNames.length + ' peserta.') : (allNames.length + ' nama peserta terdaftar.');
+    }
+    function updateEmailAutoHint(){
+      const person = document.getElementById('person');
+      const emailEl = document.getElementById('email');
+      const emailHintEl = document.getElementById('emailAutoHint');
+      const emailKnownBadge = document.getElementById('emailKnownBadge');
+      const emailInputWrap = document.getElementById('emailInputWrap');
+      const emailSavedChipWrap = document.getElementById('emailSavedChipWrap');
+      const emailSavedChip = document.getElementById('emailSavedChip');
+      const picked = person ? person.value : '';
+      const hasKnownDbEmail = Boolean(picked && knownEmailSet.has(normalizePersonName(picked)));
+      const typedEmail = emailEl ? emailEl.value.trim() : '';
+      if (hasKnownDbEmail && !typedEmail && !forceShowEmailInput) {
+        if (emailKnownBadge) emailKnownBadge.classList.remove('hidden');
+        if (emailInputWrap) emailInputWrap.classList.add('hidden');
+        return;
+      }
+      if (emailKnownBadge) emailKnownBadge.classList.add('hidden');
+      if (emailInputWrap) emailInputWrap.classList.remove('hidden');
+      if (emailSavedChipWrap && emailSavedChip) {
+        if (savedBrowserEmail && !typedEmail && !hasKnownDbEmail) {
+          emailSavedChip.textContent = '⚡ Pakai email browser ini: ' + savedBrowserEmail;
+          emailSavedChipWrap.classList.remove('hidden');
+        } else {
+          emailSavedChipWrap.classList.add('hidden');
+        }
+      }
+      if (!emailHintEl) return;
+      if (typedEmail) {
+        emailHintEl.style.color = '#0f6848';
+        emailHintEl.textContent = '✓ Alamat email akan disimpan untuk pengiriman e-sertifikat.';
+        return;
+      }
+      if (hasKnownDbEmail) {
+        emailHintEl.style.color = '#0f6848';
+        emailHintEl.textContent = '✓ Email peserta ini sudah tercatat di database SIAF (kosongkan untuk memakai email SIAF, atau isi email lain).';
+        return;
+      }
+      emailHintEl.style.color = '';
+      emailHintEl.textContent = 'Ketuk kolom email di atas untuk memilih saran autofill dari browser HP Anda, atau ketik manual untuk pengiriman e-sertifikat.';
+    }
+    function syncModeHighlight(){
+      const person = document.getElementById('person');
+      const manual = document.getElementById('manual');
+      const boxReg = document.getElementById('boxRegistered');
+      const boxMan = document.getElementById('boxManual');
+      if (boxReg) boxReg.classList.toggle('active-mode', Boolean(person && person.value));
+      if (boxMan) boxMan.classList.toggle('active-mode', Boolean(manual && manual.value.trim()));
+      updateEmailAutoHint();
+    }
     function renderAttendedList(list){
       attendedParticipants = Array.isArray(list) ? list : [];
       const countEl = document.getElementById('attendedCount');
       const listEl = document.getElementById('attendedList');
       if (countEl) countEl.textContent = String(attendedParticipants.length);
-      if (typeof renderNameResultsRef === 'function') renderNameResultsRef();
+      renderNameResults();
       if (!listEl) return;
       if (!attendedParticipants.length) {
         listEl.innerHTML = '<div class="attended-empty">Belum ada peserta yang mengisi presensi.</div>';
@@ -485,87 +652,12 @@
       if (sigContainer) sigContainer.classList.remove('active');
     }
 
-    function init(data){
-      clearGlobalError();
-      const content = document.getElementById('content');
-      if (!data.open) {
-        content.innerHTML =
-          '<div class="header-banner">' +
-            '<div class="brand">SIAF · ADMINISTRASI FAKULTAS</div>' +
-            '<h1 class="title">Presensi Ditutup</h1>' +
-            '<div class="meta">Presensi kegiatan ini sudah ditutup. Silakan hubungi panitia.</div>' +
-          '</div>';
-        return;
-      }
-      if (data.title) document.title = data.title + ' | Presensi Online SIAF';
-      const hasRoster = Array.isArray(data.names) && data.names.length > 0;
-      content.innerHTML =
-        '<div class="header-banner">' +
-          '<div class="brand">SIAF · ADMINISTRASI FAKULTAS</div>' +
-          '<h1 class="title">' + esc(data.title) + '</h1>' +
-          '<div class="meta">' + esc(data.day || '') + (data.day && data.date ? ' · ' : '') + esc(data.date || '') + (data.faculty ? '<br>' + esc(data.faculty) : '') + '</div>' +
-          '<div class="state">Presensi Dibuka</div>' +
-        '</div>' +
-        '<div id="deviceLockBanner" class="device-lock-card hidden"></div>' +
-        '<form id="attendanceForm" autocomplete="on" novalidate>' +
-          (hasRoster ? (
-            '<div class="section-box" id="boxRegistered">' +
-              '<label for="personSearch">Cari Nama Peserta Terdaftar</label>' +
-              '<p class="sub-hint">Ketik nama Anda untuk memilih dari daftar peserta undangan (' + (data.names || []).length + ' peserta).</p>' +
-              '<input id="personSearch" type="search" autocomplete="off" placeholder="Ketik nama peserta…" aria-controls="personResults">' +
-              '<select id="person" class="hidden" aria-hidden="true"><option value="">Pilih nama…</option></select>' +
-              '<div id="personResults" class="name-results" role="listbox" aria-label="Hasil pencarian nama peserta"><div class="name-empty">Mulai ketik nama untuk melihat hasil.</div></div>' +
-              '<p class="hint" id="personCount">' + (data.names || []).length + ' nama peserta tersedia.</p>' +
-              '<div id="personSelected" class="selected-pill hidden"></div>' +
-            '</div>' +
-            '<div class="or">ATAU INPUT MANUAL</div>'
-          ) : '<select id="person" class="hidden" aria-hidden="true"><option value="">Pilih nama…</option></select>') +
-          '<div class="section-box" id="boxManual">' +
-            '<label for="manual">Nama Lengkap ' + (hasRoster ? '<span style="font-weight:500;color:#6e657d;font-size:13px">(jika tidak ada di daftar)</span>' : '<span style="color:#dc2626">*</span>') + '</label>' +
-            '<input id="manual" name="name" maxlength="160" autocomplete="name" placeholder="Ketik nama lengkap Anda…">' +
-            '<div id="nameFieldError" class="field-error-text hidden"></div>' +
-          '</div>' +
-          '<div class="section-box" id="boxEmail">' +
-            '<label for="email">Alamat Email <span style="font-weight:500;color:#6e657d;font-size:13px">(untuk pengiriman e-sertifikat)</span></label>' +
-            '<div id="emailKnownBadge" class="selected-pill hidden" style="margin-top:0;margin-bottom:4px"><span>✓ Email otomatis diambil dari database SIAF</span><button type="button" id="emailChangeBtn" style="border:0;background:transparent;color:#0f6848;font-weight:800;font-size:12px;text-decoration:underline;cursor:pointer;padding:2px 4px">Ganti</button></div>' +
-            '<div id="emailInputWrap">' +
-              '<input id="email" name="email" type="email" inputmode="email" maxlength="160" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Ketuk untuk saran email browser atau ketik email…">' +
-              '<div id="emailSavedChipWrap" class="hidden" style="margin-top:8px"><button type="button" id="emailSavedChip" style="width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1.5px dashed #b9a1d8;background:#f4eefb;color:#54258a;font-size:13px;font-weight:700;cursor:pointer"></button></div>' +
-              '<p class="hint" id="emailAutoHint">Ketuk kolom di atas untuk autofill email dari browser HP Anda (atau otomatis dari SIAF bila nama terdaftar).</p>' +
-            '</div>' +
-            '<div id="emailFieldError" class="field-error-text hidden"></div>' +
-          '</div>' +
-          '<div class="sig-wrap">' +
-            '<div class="sig-header">' +
-              '<label>Tanda Tangan <span style="color:#dc2626">*</span></label>' +
-              '<span id="sigStatus" class="sig-status">Belum ditandatangani</span>' +
-            '</div>' +
-            '<div class="sig" id="sigContainer">' +
-              '<div class="sig-canvas-box">' +
-                '<div class="sig-guide"><span>Area Tanda Tangan</span></div>' +
-                '<canvas id="signature" width="640" height="680"></canvas>' +
-              '</div>' +
-              '<div class="sigfoot">' +
-                '<span>Gunakan jari atau stylus pada kotak di atas</span>' +
-                '<button type="button" class="clear" id="clearSignature">Hapus TTD</button>' +
-              '</div>' +
-            '</div>' +
-            '<div id="sigFieldError" class="field-error-text hidden"></div>' +
-          '</div>' +
-          '<button class="submit" type="submit" id="send">Kirim Presensi</button>' +
-        '</form>' +
-        '<section class="attended-card" id="attendedSection">' +
-          '<div class="attended-head">' +
-            '<h2 class="attended-title">Peserta yang Sudah Presensi <span id="attendedCount" class="attended-count">0</span></h2>' +
-            '<button type="button" id="attendedRefreshBtn" class="attended-refresh" onclick="refreshAttendedList()">↻ Segarkan</button>' +
-          '</div>' +
-          '<div id="attendedList" class="attended-list"></div>' +
-        '</section>';
-
-      renderAttendedList(data.attended || []);
+    function wireInteractiveFormOnce(){
+      if (formWired) return;
       canvas = document.getElementById('signature');
+      if (!canvas) return;
+      formWired = true;
       ctx = canvas.getContext('2d');
-      ink = false; drawing = false; activeInputKind = null; activeTouchId = null; activePointerId = null; lastCssW = 0; lastCssH = 0;
       syncCanvasBackingStore(true, false);
       requestAnimationFrame(() => syncCanvasBackingStore(false, true));
       setTimeout(() => syncCanvasBackingStore(false, true), 80);
@@ -673,86 +765,10 @@
       const person = document.getElementById('person');
       const manual = document.getElementById('manual');
       const emailEl = document.getElementById('email');
-      const emailHintEl = document.getElementById('emailAutoHint');
-      const emailKnownBadge = document.getElementById('emailKnownBadge');
-      const emailInputWrap = document.getElementById('emailInputWrap');
       const emailChangeBtn = document.getElementById('emailChangeBtn');
-      const emailSavedChipWrap = document.getElementById('emailSavedChipWrap');
       const emailSavedChip = document.getElementById('emailSavedChip');
       const results = document.getElementById('personResults');
       const selectedPill = document.getElementById('personSelected');
-      const boxReg = document.getElementById('boxRegistered');
-      const boxMan = document.getElementById('boxManual');
-
-      const allNames = (data.names || []).slice().sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
-      const knownEmailSet = new Set(Array.isArray(data.knownEmailNames) ? data.knownEmailNames : []);
-      const SAVED_EMAIL_KEY = 'siaf_presensi_last_email';
-      let forceShowEmailInput = false;
-      let savedBrowserEmail = '';
-      try { savedBrowserEmail = String(window.localStorage.getItem(SAVED_EMAIL_KEY) || '').trim().toLowerCase(); } catch (ignore) {}
-
-      function clearEmailValidation(){
-        const b = document.getElementById('boxEmail');
-        const e = document.getElementById('email');
-        const err = document.getElementById('emailFieldError');
-        if (b) b.classList.remove('field-invalid');
-        if (e) e.classList.remove('field-invalid');
-        if (err) { err.textContent = ''; err.classList.add('hidden'); }
-      }
-      function updateEmailAutoHint(){
-        const picked = person ? person.value : '';
-        const hasKnownDbEmail = Boolean(picked && knownEmailSet.has(normalizePersonName(picked)));
-        const typedEmail = emailEl ? emailEl.value.trim() : '';
-        if (hasKnownDbEmail && !typedEmail && !forceShowEmailInput) {
-          if (emailKnownBadge) emailKnownBadge.classList.remove('hidden');
-          if (emailInputWrap) emailInputWrap.classList.add('hidden');
-          return;
-        }
-        if (emailKnownBadge) emailKnownBadge.classList.add('hidden');
-        if (emailInputWrap) emailInputWrap.classList.remove('hidden');
-        if (emailSavedChipWrap && emailSavedChip) {
-          if (savedBrowserEmail && !typedEmail && !hasKnownDbEmail) {
-            emailSavedChip.textContent = '⚡ Pakai email browser ini: ' + savedBrowserEmail;
-            emailSavedChipWrap.classList.remove('hidden');
-          } else {
-            emailSavedChipWrap.classList.add('hidden');
-          }
-        }
-        if (!emailHintEl) return;
-        if (typedEmail) {
-          emailHintEl.style.color = '#0f6848';
-          emailHintEl.textContent = '✓ Alamat email akan disimpan untuk pengiriman e-sertifikat.';
-          return;
-        }
-        if (hasKnownDbEmail) {
-          emailHintEl.style.color = '#0f6848';
-          emailHintEl.textContent = '✓ Email peserta ini sudah tercatat di database SIAF (kosongkan untuk memakai email SIAF, atau isi email lain).';
-          return;
-        }
-        emailHintEl.style.color = '';
-        emailHintEl.textContent = 'Ketuk kolom email di atas untuk memilih saran autofill dari browser HP Anda, atau ketik manual untuk pengiriman e-sertifikat.';
-      }
-      function syncModeHighlight(){
-        if (boxReg) boxReg.classList.toggle('active-mode', Boolean(person && person.value));
-        if (boxMan) boxMan.classList.toggle('active-mode', Boolean(manual && manual.value.trim()));
-        updateEmailAutoHint();
-      }
-      function renderNameResults(){
-        if (!search || !results) return;
-        const q = search.value.trim().toLocaleLowerCase('id-ID');
-        const filtered = allNames.filter(n => n.toLocaleLowerCase('id-ID').includes(q));
-        const shown = q ? filtered.slice(0, 12) : [];
-        results.innerHTML = shown.length ? shown.map(n => {
-          const already = isAlreadyAttended(n);
-          if (already) {
-            return '<button type="button" class="name-result attended-disabled" role="option" aria-disabled="true" disabled><span>' + esc(n) + '</span><span class="attended-tag">✓ Sudah Presensi</span></button>';
-          }
-          return '<button type="button" class="name-result' + (person.value === n ? ' selected' : '') + '" role="option" aria-selected="' + (person.value === n ? 'true' : 'false') + '" data-name="' + esc(n) + '"><span>' + esc(n) + '</span></button>';
-        }).join('') : '<div class="name-empty">' + (q ? (filtered.length ? 'Tidak ada hasil yang cocok.' : 'Nama tidak ditemukan. Silakan isi pada kolom Nama Lengkap di bawah.') : 'Mulai ketik nama untuk melihat daftar.') + '</div>';
-        const cnt = document.getElementById('personCount');
-        if (cnt) cnt.textContent = q ? (filtered.length + ' nama cocok dari ' + allNames.length + ' peserta.') : (allNames.length + ' nama peserta terdaftar.');
-      }
-      renderNameResultsRef = renderNameResults;
 
       if (search && results) {
         search.addEventListener('input', () => {
@@ -782,19 +798,20 @@
           syncModeHighlight();
           renderNameResults();
         });
-        renderNameResults();
       }
-      manual.addEventListener('input', () => {
-        if (manual.value.trim()) {
-          person.value = '';
-          forceShowEmailInput = false;
-          if (search) search.value = '';
-          if (selectedPill) { selectedPill.classList.add('hidden'); selectedPill.textContent = ''; }
-          if (search && results) renderNameResults();
-        }
-        clearNameValidation();
-        syncModeHighlight();
-      });
+      if (manual) {
+        manual.addEventListener('input', () => {
+          if (manual.value.trim()) {
+            if (person) person.value = '';
+            forceShowEmailInput = false;
+            if (search) search.value = '';
+            if (selectedPill) { selectedPill.classList.add('hidden'); selectedPill.textContent = ''; }
+            if (search && results) renderNameResults();
+          }
+          clearNameValidation();
+          syncModeHighlight();
+        });
+      }
       if (emailChangeBtn) {
         emailChangeBtn.addEventListener('click', () => {
           forceShowEmailInput = true;
@@ -814,9 +831,57 @@
       if (emailEl) {
         emailEl.addEventListener('input', () => { clearEmailValidation(); updateEmailAutoHint(); });
       }
-      updateEmailAutoHint();
       document.getElementById('attendanceForm').addEventListener('submit', submitForm);
+      updateEmailAutoHint();
       applyDeviceLockUI();
+    }
+
+    function applyEventData(data, fromCache){
+      clearGlobalError();
+      if (!data.open) {
+        const content = document.getElementById('content');
+        content.innerHTML =
+          '<div class="header-banner">' +
+            '<div class="brand">SIAF · ADMINISTRASI FAKULTAS</div>' +
+            '<h1 class="title">Presensi Ditutup</h1>' +
+            '<div class="meta">Presensi kegiatan ini sudah ditutup. Silakan hubungi panitia.</div>' +
+          '</div>';
+        return;
+      }
+      wireInteractiveFormOnce();
+      if (data.title) document.title = data.title + ' | Presensi Online SIAF';
+      const titleEl = document.getElementById('eventTitle');
+      const metaEl = document.getElementById('eventMeta');
+      const stateEl = document.getElementById('eventStateBadge');
+      if (titleEl) titleEl.textContent = data.title || 'Presensi Online';
+      if (metaEl) {
+        const dayDate = [data.day || '', data.date || ''].filter(Boolean).join(' · ');
+        metaEl.innerHTML = esc(dayDate) + (data.faculty ? (dayDate ? '<br>' : '') + esc(data.faculty) : '');
+      }
+      if (stateEl) {
+        stateEl.classList.remove('syncing');
+        stateEl.textContent = fromCache ? 'Presensi Dibuka · Menyegarkan…' : 'Presensi Dibuka';
+      }
+      allNames = (Array.isArray(data.names) ? data.names : []).slice().sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+      knownEmailSet = new Set(Array.isArray(data.knownEmailNames) ? data.knownEmailNames : []);
+      const hasRoster = allNames.length > 0;
+      const rosterBlock = document.getElementById('rosterBlock');
+      const rosterSubHint = document.getElementById('rosterSubHint');
+      const manualLabel = document.getElementById('manualLabel');
+      if (rosterBlock) rosterBlock.classList.toggle('hidden', !hasRoster);
+      if (rosterSubHint && hasRoster) {
+        rosterSubHint.textContent = 'Ketik nama Anda untuk memilih dari daftar peserta undangan (' + allNames.length + ' peserta).';
+      }
+      if (manualLabel) {
+        manualLabel.innerHTML = 'Nama Lengkap ' + (hasRoster ? '<span style="font-weight:500;color:#6e657d;font-size:13px">(jika tidak ada di daftar)</span>' : '<span style="color:#dc2626">*</span>');
+      }
+      renderAttendedList(data.attended || []);
+      updateEmailAutoHint();
+      applyDeviceLockUI();
+      if (!fromCache) {
+        agendaLoadedFromServer = true;
+        writeCachedInfo(data);
+      }
     }
 
     function getTrimmedSignatureDataUrl(){
@@ -992,7 +1057,7 @@
           renderAttendedList([{ name: submittedName, time: nowTime }].concat(attendedParticipants));
         }
         const finalName = (result && result.participantName) || submittedName;
-        if (emailVal) { try { window.localStorage.setItem('siaf_presensi_last_email', emailVal); } catch (ignore) {} }
+        if (emailVal) { try { window.localStorage.setItem(SAVED_EMAIL_KEY, emailVal); } catch (ignore) {} }
         setDeviceLock(finalName, nowTime);
         resetFormAfterSubmit();
         applyDeviceLockUI();
@@ -1017,7 +1082,7 @@
           '<h1 class="title">' + esc(title) + '</h1>' +
           '<div class="meta">' + esc(meta) + '</div>' +
         '</div>' +
-        (allowRetry ? '<button type="button" class="retry-btn" onclick="bootPresensi()">↻ Coba Muat Ulang</button>' : '');
+        (allowRetry ? '<button type="button" class="retry-btn" onclick="location.reload()">↻ Coba Muat Ulang</button>' : '');
       if (errText) fail(errText);
     }
 
@@ -1041,16 +1106,23 @@
         );
         return;
       }
+      // 1. Langsung aktifkan formulir & kanvas tanda tangan pada 0ms (tanpa layar skeleton kosong!)
+      wireInteractiveFormOnce();
+      const cached = readCachedInfo();
+      if (cached) {
+        applyEventData(cached, true);
+      }
+      // 2. Tarik info kegiatan terbaru secara paralel di latar belakang
       try {
         const data = await apiGet('presensi-info');
-        init(data);
+        applyEventData(data, false);
       } catch (err) {
-        renderFatalState(
-          'Gagal Memuat Formulir Presensi',
-          'Pastikan koneksi internet aktif lalu tekan tombol muat ulang di bawah, atau minta QR Code terbaru kepada panitia.',
-          err && err.message ? err.message : String(err),
-          true
-        );
+        const errMsg = err && err.message ? err.message : String(err);
+        if (!cached) {
+          const stateEl = document.getElementById('eventStateBadge');
+          if (stateEl) { stateEl.classList.remove('syncing'); stateEl.textContent = 'Koneksi terganggu'; }
+          fail(errMsg);
+        }
       }
     }
 
