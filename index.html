@@ -191,8 +191,11 @@
   <script>
     // =========================================================================
     // KONFIGURASI WAJIB (ISI 1 KALI SAJA SEBELUM UPLOAD KE GITHUB PAGES)
-    // Ganti teks di bawah dengan URL Web App Google Apps Script SIAF Anda yang berakhiran /exec
-    // Contoh: 'https://script.google.com/macros/s/AKfycbxxxxxxxxxxxxxxxxxxxxxxxx/exec'
+    // 1. Ganti teks di bawah dengan URL Web App Google Apps Script SIAF (/exec)
+    //    Contoh: 'https://script.google.com/macros/s/AKfycbxxxxxxxxxxxxxxxxxxxxxxxx/exec'
+    // 2. Upload file ini ke repo GitHub Pages "presensi" dengan DUA nama:
+    //    - index.html (untuk tautan lama ?token=...)
+    //    - 404.html   (agar tautan singkat otomatis /presensi/<slug-acara> langsung terbuka)
     // =========================================================================
     const SIAF_API_URL = 'https://script.google.com/macros/s/AKfycbx77FkbxG4x2QF0Q6cfIda2n3_KYCuKxdmbQsC0YFrTs4NWtYXyOeznHcOx0Z5ZvdlHCg/exec';
 
@@ -208,15 +211,41 @@
     }
 
     const URL_PARAMS = new URLSearchParams(window.location.search || '');
-    const TOKEN = String(URL_PARAMS.get('token') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+    function resolvePresensiToken(searchParams, pathname, hashValue){
+      const clean = raw => String(raw || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+      // 1. Kompatibilitas penuh tautan lama (?token=...)
+      const fromQuery = clean(searchParams && searchParams.get('token'));
+      if (fromQuery) return fromQuery;
+      // 2. Tautan singkat berbasis path GitHub Pages: /presensi/<slug-acara>
+      const rawSegments = String(pathname || '')
+        .split('/')
+        .map(seg => {
+          try { return decodeURIComponent(seg); } catch (ignore) { return seg; }
+        })
+        .map(seg => seg.trim())
+        .filter(Boolean);
+      const segments = rawSegments.filter(seg => !/\.(html?|php|aspx?)$/i.test(seg));
+      if (segments.length >= 2) {
+        const fromSubPath = clean(segments[segments.length - 1]);
+        if (fromSubPath) return fromSubPath;
+      } else if (segments.length === 1 && segments[0].toLowerCase() !== 'presensi') {
+        const fromRootPath = clean(segments[0]);
+        if (fromRootPath) return fromRootPath;
+      }
+      // 3. Fallback hash (#<slug-acara>)
+      const fromHash = clean(String(hashValue || '').replace(/^#\/?/, ''));
+      return fromHash;
+    }
+    const TOKEN = resolvePresensiToken(URL_PARAMS, window.location.pathname, window.location.hash);
+    const TOKEN_CACHE_ID = TOKEN.toLowerCase();
     const CONFIGURED_API_URL = normalizeAppsScriptUrl(SIAF_API_URL);
     const QUERY_API_URL = normalizeAppsScriptUrl(URL_PARAMS.get('api') || '');
     const RESOLVED_API_URL = APPS_SCRIPT_EXEC_RE.test(CONFIGURED_API_URL)
       ? CONFIGURED_API_URL
       : (APPS_SCRIPT_EXEC_RE.test(QUERY_API_URL) ? QUERY_API_URL : '');
 
-    const DEVICE_LOCK_KEY = 'siaf_presensi_done_' + TOKEN;
-    const INFO_CACHE_KEY = 'siaf_presensi_info_v1_' + TOKEN;
+    const DEVICE_LOCK_KEY = 'siaf_presensi_done_' + TOKEN_CACHE_ID;
+    const INFO_CACHE_KEY = 'siaf_presensi_info_v1_' + TOKEN_CACHE_ID;
     const SAVED_EMAIL_KEY = 'siaf_presensi_last_email';
 
     let ink = false, canvas = null, ctx = null, drawing = false, activeInputKind = null, activeTouchId = null, activePointerId = null, lastTouchTs = 0, lastX = 0, lastY = 0, canvasRatio = 1, lastCssW = 0, lastCssH = 0, canvasResizeObserver = null;
