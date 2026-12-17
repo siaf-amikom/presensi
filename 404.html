@@ -139,12 +139,12 @@
             <div id="nameFieldError" class="field-error-text hidden"></div>
           </div>
           <div class="section-box" id="boxEmail">
-            <label for="email">Alamat Email <span style="font-weight:500;color:#6e657d;font-size:13px">(untuk pengiriman e-sertifikat)</span></label>
+            <label for="email" id="emailLabel">Alamat Email <span style="font-weight:500;color:#6e657d;font-size:13px">(opsional)</span></label>
             <div id="emailKnownBadge" class="selected-pill hidden" style="margin-top:0;margin-bottom:4px"><span>✓ Email otomatis diambil dari database SIAF</span><button type="button" id="emailChangeBtn" style="border:0;background:transparent;color:#0f6848;font-weight:800;font-size:12px;text-decoration:underline;cursor:pointer;padding:2px 4px">Ganti</button></div>
             <div id="emailInputWrap">
               <input id="email" name="email" type="email" inputmode="email" maxlength="160" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Ketuk untuk saran email browser atau ketik email…">
               <div id="emailSavedChipWrap" class="hidden" style="margin-top:8px"><button type="button" id="emailSavedChip" style="width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1.5px dashed #b9a1d8;background:#f4eefb;color:#54258a;font-size:13px;font-weight:700;cursor:pointer"></button></div>
-              <p class="hint" id="emailAutoHint">Ketuk kolom di atas untuk autofill email dari browser HP Anda (atau otomatis dari SIAF bila nama terdaftar).</p>
+              <p class="hint" id="emailAutoHint">Opsional — ketuk kolom di atas untuk autofill email dari browser HP Anda, atau kosongkan bila tidak perlu.</p>
             </div>
             <div id="emailFieldError" class="field-error-text hidden"></div>
           </div>
@@ -250,7 +250,7 @@
     const SAVED_EMAIL_KEY = 'siaf_presensi_last_email';
 
     let ink = false, canvas = null, ctx = null, drawing = false, activeInputKind = null, activeTouchId = null, activePointerId = null, lastTouchTs = 0, lastX = 0, lastY = 0, canvasRatio = 1, lastCssW = 0, lastCssH = 0, canvasResizeObserver = null;
-    let attendedParticipants = [], allNames = [], knownEmailSet = new Set(), savedBrowserEmail = '', formWired = false, agendaLoadedFromServer = false;
+    let attendedParticipants = [], allNames = [], knownEmailSet = new Set(), savedBrowserEmail = '', formWired = false, agendaLoadedFromServer = false, emailRequired = false;
     let emailManuallyEdited = false, emailAutoSource = '', emailLookupSeq = 0, emailLookupTimer = null;
     const emailLookupCache = new Map();
     function isValidEmailFormat(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || '').trim()); }
@@ -475,6 +475,24 @@
       const cnt = document.getElementById('personCount');
       if (cnt) cnt.textContent = q ? (filtered.length + ' nama cocok dari ' + allNames.length + ' peserta.') : (allNames.length + ' nama peserta terdaftar.');
     }
+    function syncEmailRequirementUI(){
+      const emailLabel = document.getElementById('emailLabel');
+      const emailEl = document.getElementById('email');
+      if (emailLabel) {
+        emailLabel.innerHTML = 'Alamat Email ' + (emailRequired
+          ? '<span style="color:#dc2626">*</span>'
+          : '<span style="font-weight:500;color:#6e657d;font-size:13px">(opsional)</span>');
+      }
+      if (emailEl) {
+        if (emailRequired) {
+          emailEl.setAttribute('required', 'required');
+          emailEl.setAttribute('aria-required', 'true');
+        } else {
+          emailEl.removeAttribute('required');
+          emailEl.removeAttribute('aria-required');
+        }
+      }
+    }
     function updateEmailAutoHint(customHint){
       const person = document.getElementById('person');
       const emailEl = document.getElementById('email');
@@ -509,7 +527,7 @@
         } else if (emailAutoSource === 'browser') {
           emailHintEl.textContent = '✓ Alamat email dari perangkat ini terdeteksi otomatis (ketuk kolom jika ingin mengganti).';
         } else {
-          emailHintEl.textContent = '✓ Alamat email akan disimpan untuk pengiriman e-sertifikat.';
+          emailHintEl.textContent = '✓ Alamat email akan disimpan bersama data presensi Anda.';
         }
         return;
       }
@@ -519,7 +537,9 @@
         return;
       }
       emailHintEl.style.color = '';
-      emailHintEl.textContent = 'Ketuk kolom email di atas untuk memilih saran autofill dari browser HP Anda, atau ketik manual untuk pengiriman e-sertifikat.';
+      emailHintEl.textContent = emailRequired
+        ? 'Wajib diisi — ketuk kolom di atas untuk memilih saran autofill dari browser HP Anda, atau ketik alamat email aktif Anda.'
+        : 'Opsional — ketuk kolom di atas untuk autofill email dari browser HP Anda, atau kosongkan bila tidak perlu.';
     }
     function lookupEmailForName(rawName, immediate){
       const emailEl = document.getElementById('email');
@@ -973,6 +993,8 @@
       }
       allNames = (Array.isArray(data.names) ? data.names : []).slice().sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
       knownEmailSet = new Set(Array.isArray(data.knownEmailNames) ? data.knownEmailNames : []);
+      emailRequired = Boolean(data.requireEmail);
+      syncEmailRequirementUI();
       const hasRoster = allNames.length > 0;
       const rosterBlock = document.getElementById('rosterBlock');
       const rosterSubHint = document.getElementById('rosterSubHint');
@@ -1086,7 +1108,10 @@
       const selected = personEl ? personEl.value : '';
       const manual = manualEl ? manualEl.value.trim() : '';
       const emailVal = emailEl ? emailEl.value.trim().toLowerCase() : '';
-      const emailValid = !emailVal || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailVal);
+      const hasKnownDbEmail = Boolean(selected && knownEmailSet.has(normalizePersonName(selected)));
+      const emailMissing = Boolean(emailRequired && !emailVal && !hasKnownDbEmail);
+      const emailFormatValid = !emailVal || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailVal);
+      const emailValid = !emailMissing && emailFormatValid;
       const nameValid = (selected ? 1 : 0) + (manual ? 1 : 0) === 1;
       const candidateName = (manual || selected).replace(/\s+/g, ' ');
       const isDuplicateLocal = nameValid && isAlreadyAttended(candidateName);
@@ -1110,7 +1135,9 @@
         if (boxEmail) boxEmail.classList.add('field-invalid');
         if (emailEl) emailEl.classList.add('field-invalid');
         if (emailErrEl) {
-          emailErrEl.textContent = '⚠ Format alamat email tidak valid. Contoh: nama@amikom.ac.id';
+          emailErrEl.textContent = emailMissing
+            ? '⚠ Alamat email wajib diisi pada kegiatan ini.'
+            : '⚠ Format alamat email tidak valid. Contoh: nama@amikom.ac.id';
           emailErrEl.classList.remove('hidden');
         }
         if (!firstInvalidEl) firstInvalidEl = boxEmail || emailEl;
@@ -1126,8 +1153,9 @@
       if (!nameValid || isDuplicateLocal || !emailValid || !sigValid) {
         fail(isDuplicateLocal
           ? 'Nama peserta tersebut sudah tercatat presensi pada kegiatan ini.'
-          : (!emailValid ? 'Format alamat email tidak valid. Mohon periksa kembali.'
-          : (!nameValid && !sigValid ? 'Mohon lengkapi nama peserta dan tanda tangan terlebih dahulu.' : (!nameValid ? 'Mohon pilih nama terdaftar atau isi nama lengkap manual.' : 'Mohon bubuhkan tanda tangan pada kotak tanda tangan.'))));
+          : (emailMissing ? 'Alamat email wajib diisi sebelum mengirim presensi.'
+          : (!emailFormatValid ? 'Format alamat email tidak valid. Mohon periksa kembali.'
+          : (!nameValid && !sigValid ? 'Mohon lengkapi nama peserta dan tanda tangan terlebih dahulu.' : (!nameValid ? 'Mohon pilih nama terdaftar atau isi nama lengkap manual.' : 'Mohon bubuhkan tanda tangan pada kotak tanda tangan.')))));
         if (firstInvalidEl) { try { firstInvalidEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (ignore) {} }
         return;
       }
