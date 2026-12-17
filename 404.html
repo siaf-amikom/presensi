@@ -10,6 +10,73 @@
   <link rel="preconnect" href="https://script.google.com" crossorigin>
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <title>Presensi Online | SIAF</title>
+  <script>
+    // =========================================================================
+    // KONFIGURASI WAJIB (ISI 1 KALI SAJA SEBELUM UPLOAD KE GITHUB PAGES)
+    // 1. Ganti teks di bawah dengan URL Web App Google Apps Script SIAF (/exec)
+    //    Contoh: 'https://script.google.com/macros/s/AKfycbxxxxxxxxxxxxxxxxxxxxxxxx/exec'
+    // 2. Upload file ini ke repo GitHub Pages "presensi" dengan DUA nama:
+    //    - index.html (untuk tautan lama ?token=...)
+    //    - 404.html   (agar tautan singkat otomatis /presensi/<slug-acara> langsung terbuka)
+    // =========================================================================
+    const SIAF_API_URL = 'https://script.google.com/macros/s/AKfycbx77FkbxG4x2QF0Q6cfIda2n3_KYCuKxdmbQsC0YFrTs4NWtYXyOeznHcOx0Z5ZvdlHCg/exec';
+    (function(){
+      const APPS_SCRIPT_EXEC_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{10,160}\/exec$/i;
+      function normalizeAppsScriptUrl(raw){
+        const u = String(raw || '').trim();
+        if (!u) return '';
+        return u
+          .replace(/^https:\/\/script\.google\.com\/a\/macros\/[^/]+\/s\//i, 'https://script.google.com/macros/s/')
+          .replace(/^https:\/\/script\.google\.com\/a\/macros\/[^/]+\/macros\/s\//i, 'https://script.google.com/macros/s/')
+          .split('?')[0]
+          .split('#')[0];
+      }
+      function resolvePresensiToken(searchParams, pathname, hashValue){
+        const clean = raw => String(raw || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+        const fromQuery = clean(searchParams && searchParams.get('token'));
+        if (fromQuery) return fromQuery;
+        const rawSegments = String(pathname || '')
+          .split('/')
+          .map(seg => { try { return decodeURIComponent(seg); } catch (ignore) { return seg; } })
+          .map(seg => seg.trim())
+          .filter(Boolean);
+        const segments = rawSegments.filter(seg => !/\.(html?|php|aspx?)$/i.test(seg));
+        if (segments.length >= 2) {
+          const fromSubPath = clean(segments[segments.length - 1]);
+          if (fromSubPath) return fromSubPath;
+        } else if (segments.length === 1 && segments[0].toLowerCase() !== 'presensi') {
+          const fromRootPath = clean(segments[0]);
+          if (fromRootPath) return fromRootPath;
+        }
+        return clean(String(hashValue || '').replace(/^#\/?/, ''));
+      }
+      const params = new URLSearchParams(window.location.search || '');
+      const token = resolvePresensiToken(params, window.location.pathname, window.location.hash);
+      const cfgUrl = normalizeAppsScriptUrl(SIAF_API_URL);
+      const qryUrl = normalizeAppsScriptUrl(params.get('api') || '');
+      const apiUrl = APPS_SCRIPT_EXEC_RE.test(cfgUrl) ? cfgUrl : (APPS_SCRIPT_EXEC_RE.test(qryUrl) ? qryUrl : '');
+      let earlyInfo = null;
+      if (apiUrl && token && typeof fetch === 'function') {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 16000) : null;
+        const url = apiUrl + '?api=presensi-info&token=' + encodeURIComponent(token) + '&_t=' + Date.now();
+        const promise = fetch(url, controller ? {
+          method: 'GET',
+          credentials: 'omit',
+          redirect: 'follow',
+          cache: 'no-store',
+          signal: controller.signal
+        } : {
+          method: 'GET',
+          credentials: 'omit',
+          redirect: 'follow',
+          cache: 'no-store'
+        }).finally(() => { if (timer) clearTimeout(timer); });
+        earlyInfo = { promise };
+      }
+      window.__SIAF_BOOT = { token, apiUrl, earlyInfo };
+    })();
+  </script>
   <link rel="icon" type="image/png" href="data:image/png;base64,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">
   <style>
     /* MOBILE-FIRST DESIGN (Langsung Tampil 0ms + 100% Bebas Cookie Google & Multi-Login Browser HP) */
@@ -17,15 +84,21 @@
     html{font-size:16px;-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior-y:contain}
     body{margin:0;padding:0;background:#f4f1f9;color:#231b32;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;min-height:100vh;overscroll-behavior-y:contain}
     .wrap{width:100%;max-width:100%;margin:0 auto;padding:0}
-    .card{width:100%;min-height:100vh;background:#fff;padding:18px 16px 32px;display:flex;flex-direction:column}
-    .header-banner{background:linear-gradient(135deg,#54258a 0%,#3c1868 100%);color:#fff;padding:18px 16px;border-radius:16px;margin-bottom:16px;box-shadow:0 8px 22px rgba(84,37,138,.18)}
-    .brand{font-size:11px;color:#e3d4f7;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
-    .title{font-size:20px;font-weight:800;margin:8px 0 6px;line-height:1.3;color:#fff;overflow-wrap:anywhere}
-    .meta{font-size:13.5px;color:#ede4f9;line-height:1.5;font-weight:500}
-    .state{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:5px 12px;border-radius:999px;background:rgba(22,132,91,.95);color:#ecfdf5;font-size:12px;font-weight:700;letter-spacing:.02em;box-shadow:0 2px 8px rgba(0,0,0,.15)}
-    .state::before{content:"";width:7px;height:7px;border-radius:50%;background:#6ee7b7;box-shadow:0 0 0 3px rgba(110,231,183,.3)}
-    .state.syncing{background:rgba(255,255,255,.16);color:#f3ebff}
-    .state.syncing::before{background:#fde68a;box-shadow:0 0 0 3px rgba(253,230,138,.28);animation:pulseDot 1.1s ease-in-out infinite}
+    .card{width:100%;min-height:100vh;background:#fff;padding:0;display:flex;flex-direction:column;overflow:hidden}
+    .card-body{padding:18px 16px 32px;flex:1}
+    .header-banner{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,rgba(126,58,242,.34) 0%,transparent 65%),linear-gradient(135deg,#4b1d83 0%,#5a2594 48%,#391468 100%);color:#fff;padding:24px 18px 22px;text-align:center}
+    .header-beams{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+    .header-inner{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center}
+    .brand-pill{display:inline-flex;align-items:center;gap:7px;padding:5px 15px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-size:11.5px;color:#fff;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+    .brand-dot{width:8px;height:8px;border-radius:50%;background:#f97316;box-shadow:0 0 8px rgba(249,115,22,.78);flex-shrink:0}
+    .title{font-size:21px;font-weight:800;margin:13px 0 7px;line-height:1.24;letter-spacing:.015em;text-transform:uppercase;color:#fff;overflow-wrap:anywhere;text-wrap:balance;text-shadow:0 2px 12px rgba(20,6,44,.28)}
+    .meta{font-size:13.5px;color:rgba(238,230,250,.92);line-height:1.5;font-weight:500;max-width:480px}
+    .state{display:inline-flex;align-items:center;gap:7px;margin-top:13px;padding:6px 16px;border-radius:999px;background:rgba(16,185,129,.20);border:1.5px solid rgba(74,222,128,.55);color:#6ee7b7;font-size:12.5px;font-weight:700;letter-spacing:.01em;box-shadow:0 4px 14px rgba(10,35,28,.22)}
+    .state::before{content:"";width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 8px rgba(52,211,153,.72)}
+    .state.closed{background:rgba(239,68,68,.22);border-color:rgba(248,113,113,.55);color:#fecaca}
+    .state.closed::before{background:#f87171;box-shadow:0 0 8px rgba(248,113,113,.7)}
+    .state.syncing{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.32);color:#f3ebff}
+    .state.syncing::before{background:#fde68a;box-shadow:0 0 8px rgba(253,230,138,.6);animation:pulseDot 1.1s ease-in-out infinite}
     @keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.85)}}
     .section-box{background:#faf8fd;border:1.5px solid #e6dff0;border-radius:14px;padding:14px;margin-bottom:14px}
     .section-box.active-mode{border-color:#54258a;background:#f7f3fc;box-shadow:0 0 0 3px rgba(84,37,138,.08)}
@@ -51,6 +124,8 @@
     .device-lock-name{display:inline-block;margin:4px 0 8px;padding:4px 12px;border-radius:999px;background:#fff;border:1px solid #9fd8be;color:#0f6848;font-size:13.5px;font-weight:750}
     .device-lock-desc{margin:0;font-size:13px;color:#1b6649;line-height:1.45}
     .name-empty{padding:14px 10px;color:#777184;font-size:14px;text-align:center}
+    .inline-spinner{display:inline-block;width:13px;height:13px;border-radius:50%;border:2px solid #e3d6f5;border-top-color:#54258a;vertical-align:-2px;margin-right:6px;animation:popupSpin .75s linear infinite}
+    @media(prefers-reduced-motion:reduce){.inline-spinner{animation-duration:2s}}
     .sig-wrap{margin-top:4px}
     .sig-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
     .sig-header label{margin:0}
@@ -116,9 +191,11 @@
     @media(min-width:600px){
       body{padding:20px 16px}
       .wrap{max-width:560px}
-      .card{min-height:auto;border:1px solid #e6dff0;border-radius:22px;padding:24px;box-shadow:0 14px 36px rgba(33,18,61,.08)}
-      .header-banner{padding:22px 20px}
-      .title{font-size:23px}
+      .card{min-height:auto;border:1px solid #e6dff0;border-radius:22px;padding:0;box-shadow:0 14px 36px rgba(33,18,61,.08)}
+      .card-body{padding:22px 24px 28px}
+      .header-banner{padding:28px 26px 26px}
+      .title{font-size:25px}
+      .meta{font-size:14px}
       .sig-canvas-box{height:360px}
     }
   </style>
@@ -128,27 +205,50 @@
     <section class="card">
       <div id="content">
         <div class="header-banner" id="headerBanner">
-          <div class="brand">SIAF · ADMINISTRASI FAKULTAS</div>
-          <h1 class="title" id="eventTitle">Presensi Online</h1>
-          <div class="meta" id="eventMeta">Silakan isi nama dan tanda tangan di bawah ini.</div>
-          <div class="state syncing" id="eventStateBadge">Memuat detail kegiatan…</div>
+          <svg class="header-beams" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="siafBeamGold1" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#fde68a" stop-opacity="0"/>
+                <stop offset="45%" stop-color="#f5b971" stop-opacity=".75"/>
+                <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
+              </linearGradient>
+              <linearGradient id="siafBeamGold2" x1="100%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#fde68a" stop-opacity=".08"/>
+                <stop offset="50%" stop-color="#fbbf24" stop-opacity=".55"/>
+                <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <line x1="415" y1="-12" x2="612" y2="96" stroke="url(#siafBeamGold1)" stroke-width="2.2"/>
+            <line x1="468" y1="-18" x2="618" y2="152" stroke="url(#siafBeamGold2)" stroke-width="1.3"/>
+            <line x1="518" y1="-15" x2="594" y2="232" stroke="url(#siafBeamGold1)" stroke-width="1.4"/>
+            <line x1="-18" y1="78" x2="96" y2="234" stroke="url(#siafBeamGold1)" stroke-width="1.8"/>
+            <line x1="-22" y1="126" x2="148" y2="236" stroke="url(#siafBeamGold2)" stroke-width="1.4"/>
+            <line x1="-12" y1="184" x2="112" y2="132" stroke="url(#siafBeamGold1)" stroke-width="1.1"/>
+          </svg>
+          <div class="header-inner">
+            <div class="brand-pill"><span class="brand-dot" aria-hidden="true"></span><span>PRESENSI ONLINE</span></div>
+            <h1 class="title" id="eventTitle">Presensi Online</h1>
+            <div class="meta" id="eventMeta">Silakan isi nama dan tanda tangan di bawah ini.</div>
+            <div class="state syncing" id="eventStateBadge">Memuat detail kegiatan…</div>
+          </div>
         </div>
+        <div class="card-body">
         <div id="deviceLockBanner" class="device-lock-card hidden"></div>
         <form id="attendanceForm" autocomplete="on" novalidate>
-          <div id="rosterBlock" class="hidden">
+          <div id="rosterBlock">
             <div class="section-box" id="boxRegistered">
               <label for="personSearch">Cari Nama Peserta Terdaftar</label>
               <p class="sub-hint" id="rosterSubHint">Ketik nama Anda untuk memilih dari daftar peserta undangan.</p>
               <input id="personSearch" type="search" autocomplete="off" placeholder="Ketik nama peserta…" aria-controls="personResults">
               <select id="person" class="hidden" aria-hidden="true"><option value="">Pilih nama…</option></select>
-              <div id="personResults" class="name-results" role="listbox" aria-label="Hasil pencarian nama peserta"><div class="name-empty">Mulai ketik nama untuk melihat hasil.</div></div>
-              <p class="hint" id="personCount">Memuat daftar peserta…</p>
+              <div id="personResults" class="name-results" role="listbox" aria-label="Hasil pencarian nama peserta"><div class="name-empty"><span class="inline-spinner" aria-hidden="true"></span> Menyiapkan daftar nama peserta…</div></div>
+              <p class="hint" id="personCount">Menyiapkan daftar peserta…</p>
               <div id="personSelected" class="selected-pill hidden"></div>
             </div>
             <div class="or">ATAU INPUT MANUAL</div>
           </div>
           <div class="section-box" id="boxManual">
-            <label for="manual" id="manualLabel">Nama Lengkap <span style="color:#dc2626">*</span></label>
+            <label for="manual" id="manualLabel">Nama Lengkap <span style="font-weight:500;color:#6e657d;font-size:13px">(jika tidak ada di daftar)</span></label>
             <input id="manual" name="name" maxlength="160" autocomplete="name" placeholder="Ketik nama lengkap Anda…">
             <div id="nameFieldError" class="field-error-text hidden"></div>
           </div>
@@ -188,8 +288,9 @@
           </div>
           <div id="attendedList" class="attended-list"><div class="attended-empty">Memuat daftar kehadiran…</div></div>
         </section>
+        </div>
       </div>
-      <div id="error" class="msg hidden"></div>
+      <div id="error" class="msg hidden" style="margin:0 16px 18px"></div>
     </section>
   </main>
 
@@ -216,69 +317,54 @@
   </div>
 
   <script>
-    // =========================================================================
-    // KONFIGURASI WAJIB (ISI 1 KALI SAJA SEBELUM UPLOAD KE GITHUB PAGES)
-    // 1. Ganti teks di bawah dengan URL Web App Google Apps Script SIAF (/exec)
-    //    Contoh: 'https://script.google.com/macros/s/AKfycbxxxxxxxxxxxxxxxxxxxxxxxx/exec'
-    // 2. Upload file ini ke repo GitHub Pages "presensi" dengan DUA nama:
-    //    - index.html (untuk tautan lama ?token=...)
-    //    - 404.html   (agar tautan singkat otomatis /presensi/<slug-acara> langsung terbuka)
-    // =========================================================================
-    const SIAF_API_URL = 'https://script.google.com/macros/s/AKfycbx77FkbxG4x2QF0Q6cfIda2n3_KYCuKxdmbQsC0YFrTs4NWtYXyOeznHcOx0Z5ZvdlHCg/exec';
-
-    const APPS_SCRIPT_EXEC_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{10,160}\/exec$/i;
-    function normalizeAppsScriptUrl(raw){
-      const u = String(raw || '').trim();
-      if (!u) return '';
-      return u
-        .replace(/^https:\/\/script\.google\.com\/a\/macros\/[^/]+\/s\//i, 'https://script.google.com/macros/s/')
-        .replace(/^https:\/\/script\.google\.com\/a\/macros\/[^/]+\/macros\/s\//i, 'https://script.google.com/macros/s/')
-        .split('?')[0]
-        .split('#')[0];
-    }
-
-    const URL_PARAMS = new URLSearchParams(window.location.search || '');
-    function resolvePresensiToken(searchParams, pathname, hashValue){
-      const clean = raw => String(raw || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
-      // 1. Kompatibilitas penuh tautan lama (?token=...)
-      const fromQuery = clean(searchParams && searchParams.get('token'));
-      if (fromQuery) return fromQuery;
-      // 2. Tautan singkat berbasis path GitHub Pages: /presensi/<slug-acara>
-      const rawSegments = String(pathname || '')
-        .split('/')
-        .map(seg => {
-          try { return decodeURIComponent(seg); } catch (ignore) { return seg; }
-        })
-        .map(seg => seg.trim())
-        .filter(Boolean);
-      const segments = rawSegments.filter(seg => !/\.(html?|php|aspx?)$/i.test(seg));
-      if (segments.length >= 2) {
-        const fromSubPath = clean(segments[segments.length - 1]);
-        if (fromSubPath) return fromSubPath;
-      } else if (segments.length === 1 && segments[0].toLowerCase() !== 'presensi') {
-        const fromRootPath = clean(segments[0]);
-        if (fromRootPath) return fromRootPath;
-      }
-      // 3. Fallback hash (#<slug-acara>)
-      const fromHash = clean(String(hashValue || '').replace(/^#\/?/, ''));
-      return fromHash;
-    }
-    const TOKEN = resolvePresensiToken(URL_PARAMS, window.location.pathname, window.location.hash);
+    const BOOT_CTX = window.__SIAF_BOOT || {};
+    const TOKEN = String(BOOT_CTX.token || '');
     const TOKEN_CACHE_ID = TOKEN.toLowerCase();
-    const CONFIGURED_API_URL = normalizeAppsScriptUrl(SIAF_API_URL);
-    const QUERY_API_URL = normalizeAppsScriptUrl(URL_PARAMS.get('api') || '');
-    const RESOLVED_API_URL = APPS_SCRIPT_EXEC_RE.test(CONFIGURED_API_URL)
-      ? CONFIGURED_API_URL
-      : (APPS_SCRIPT_EXEC_RE.test(QUERY_API_URL) ? QUERY_API_URL : '');
+    const RESOLVED_API_URL = String(BOOT_CTX.apiUrl || '');
 
     const DEVICE_LOCK_KEY = 'siaf_presensi_done_' + TOKEN_CACHE_ID;
     const INFO_CACHE_KEY = 'siaf_presensi_info_v1_' + TOKEN_CACHE_ID;
     const SAVED_EMAIL_KEY = 'siaf_presensi_last_email';
 
     let ink = false, canvas = null, ctx = null, drawing = false, activeInputKind = null, activeTouchId = null, activePointerId = null, lastTouchTs = 0, lastX = 0, lastY = 0, canvasRatio = 1, lastCssW = 0, lastCssH = 0, canvasResizeObserver = null;
-    let attendedParticipants = [], allNames = [], knownEmailSet = new Set(), savedBrowserEmail = '', formWired = false, agendaLoadedFromServer = false, emailRequired = false;
+    let attendedParticipants = [], allNames = [], knownEmailSet = new Set(), savedBrowserEmail = '', formWired = false, agendaLoadedFromServer = false, rosterResolved = false, emailRequired = false;
+    let lastAttendedSig = '', attendedAutoTimer = null, attendedPollInFlight = false;
     let emailManuallyEdited = false, emailAutoSource = '', emailLookupSeq = 0, emailLookupTimer = null;
     const emailLookupCache = new Map();
+    const HEADER_BEAMS_SVG =
+      '<svg class="header-beams" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">' +
+        '<defs>' +
+          '<linearGradient id="siafBeamGold1" x1="0%" y1="0%" x2="100%" y2="100%">' +
+            '<stop offset="0%" stop-color="#fde68a" stop-opacity="0"/>' +
+            '<stop offset="45%" stop-color="#f5b971" stop-opacity=".75"/>' +
+            '<stop offset="100%" stop-color="#f97316" stop-opacity="0"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="siafBeamGold2" x1="100%" y1="0%" x2="0%" y2="100%">' +
+            '<stop offset="0%" stop-color="#fde68a" stop-opacity=".08"/>' +
+            '<stop offset="50%" stop-color="#fbbf24" stop-opacity=".55"/>' +
+            '<stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>' +
+          '</linearGradient>' +
+        '</defs>' +
+        '<line x1="415" y1="-12" x2="612" y2="96" stroke="url(#siafBeamGold1)" stroke-width="2.2"/>' +
+        '<line x1="468" y1="-18" x2="618" y2="152" stroke="url(#siafBeamGold2)" stroke-width="1.3"/>' +
+        '<line x1="518" y1="-15" x2="594" y2="232" stroke="url(#siafBeamGold1)" stroke-width="1.4"/>' +
+        '<line x1="-18" y1="78" x2="96" y2="234" stroke="url(#siafBeamGold1)" stroke-width="1.8"/>' +
+        '<line x1="-22" y1="126" x2="148" y2="236" stroke="url(#siafBeamGold2)" stroke-width="1.4"/>' +
+        '<line x1="-12" y1="184" x2="112" y2="132" stroke="url(#siafBeamGold1)" stroke-width="1.1"/>' +
+      '</svg>';
+    function formatBannerTime(start, end){
+      const s = String(start || '').trim().replace(/:/g, '.');
+      const e = String(end || '').trim().replace(/:/g, '.');
+      if (!s) return '';
+      if (!e || /^selesai$/i.test(e)) return s + ' WIB';
+      return s + ' - ' + e + ' WIB';
+    }
+    function formatBannerMeta(data){
+      const dayDate = [data && data.day || '', data && data.date || ''].filter(Boolean).join(', ');
+      const timeText = formatBannerTime(data && data.start, data && data.end);
+      const place = String((data && data.location) || (data && data.faculty) || '').trim();
+      return [dayDate, timeText, place].filter(Boolean).join(' • ');
+    }
     function isValidEmailFormat(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || '').trim()); }
     try { savedBrowserEmail = String(window.localStorage.getItem(SAVED_EMAIL_KEY) || '').trim().toLowerCase(); } catch (ignore) {}
 
@@ -320,6 +406,18 @@
         window.localStorage.setItem(DEVICE_LOCK_KEY, JSON.stringify({ name: String(name || '').trim(), time: String(time || '').trim() }));
       } catch (ignore) {}
     }
+    function stopAttendedAutoRefresh(){
+      if (attendedAutoTimer) { clearInterval(attendedAutoTimer); attendedAutoTimer = null; }
+    }
+    function startAttendedAutoRefresh(){
+      if (attendedAutoTimer) return;
+      attendedAutoTimer = setInterval(() => {
+        if (document.hidden) return;
+        const sec = document.getElementById('attendedSection');
+        if (!sec || sec.classList.contains('hidden')) return;
+        refreshAttendedList(true);
+      }, 8000);
+    }
     function applyDeviceLockUI(){
       const lock = getDeviceLock();
       const banner = document.getElementById('deviceLockBanner');
@@ -329,6 +427,7 @@
         if (banner) banner.classList.add('hidden');
         if (form) form.classList.remove('hidden');
         if (attendedSec) attendedSec.classList.add('hidden');
+        stopAttendedAutoRefresh();
         return;
       }
       if (banner) {
@@ -343,7 +442,10 @@
         form.classList.add('hidden');
         Array.from(form.querySelectorAll('input,select,button')).forEach(el => { el.disabled = true; });
       }
-      if (attendedSec) attendedSec.classList.remove('hidden');
+      if (attendedSec) {
+        attendedSec.classList.remove('hidden');
+        startAttendedAutoRefresh();
+      }
     }
     function fail(message){
       const el = document.getElementById('error');
@@ -535,8 +637,17 @@
       const search = document.getElementById('personSearch');
       const person = document.getElementById('person');
       const results = document.getElementById('personResults');
+      const cnt = document.getElementById('personCount');
       if (!search || !results) return;
-      const q = search.value.trim().toLocaleLowerCase('id-ID');
+      const rawQuery = search.value.trim();
+      const q = rawQuery.toLocaleLowerCase('id-ID');
+      if (!rosterResolved && allNames.length === 0) {
+        results.innerHTML = '<div class="name-empty"><span class="inline-spinner" aria-hidden="true"></span> ' +
+          (rawQuery ? ('Menyiapkan daftar peserta… hasil untuk “' + esc(rawQuery) + '” akan segera tampil.') : 'Menyiapkan daftar nama peserta…') +
+          '</div>';
+        if (cnt) cnt.textContent = 'Menyiapkan daftar peserta…';
+        return;
+      }
       const filtered = allNames.filter(n => n.toLocaleLowerCase('id-ID').includes(q));
       const shown = q ? filtered.slice(0, 12) : [];
       results.innerHTML = shown.length ? shown.map(n => {
@@ -546,7 +657,6 @@
         }
         return '<button type="button" class="name-result' + (person && person.value === n ? ' selected' : '') + '" role="option" aria-selected="' + (person && person.value === n ? 'true' : 'false') + '" data-name="' + esc(n) + '"><span>' + esc(n) + '</span></button>';
       }).join('') : '<div class="name-empty">' + (q ? (filtered.length ? 'Tidak ada hasil yang cocok.' : 'Nama tidak ditemukan. Silakan isi pada kolom Nama Lengkap di bawah.') : 'Mulai ketik nama untuk melihat daftar.') + '</div>';
-      const cnt = document.getElementById('personCount');
       if (cnt) cnt.textContent = q ? (filtered.length + ' nama cocok dari ' + allNames.length + ' peserta.') : (allNames.length + ' nama peserta terdaftar.');
     }
     function syncEmailRequirementUI(){
@@ -678,9 +788,12 @@
       attendedParticipants = Array.isArray(list) ? list : [];
       const countEl = document.getElementById('attendedCount');
       const listEl = document.getElementById('attendedList');
+      const sig = attendedParticipants.map(item => String(item && item.name || '') + '|' + String(item && item.time || '')).join('\n');
       if (countEl) countEl.textContent = String(attendedParticipants.length);
       renderNameResults();
       if (!listEl) return;
+      if (sig === lastAttendedSig && listEl.childElementCount > 0) return;
+      lastAttendedSig = sig;
       if (!attendedParticipants.length) {
         listEl.innerHTML = '<div class="attended-empty">Belum ada peserta yang mengisi presensi.</div>';
         return;
@@ -695,14 +808,17 @@
         '</div>'
       ).join('');
     }
-    async function refreshAttendedList(){
+    async function refreshAttendedList(silent){
+      if (attendedPollInFlight || !RESOLVED_API_URL || !TOKEN) return;
       const btn = document.getElementById('attendedRefreshBtn');
-      if (btn) { btn.disabled = true; btn.textContent = 'Memuat…'; }
+      attendedPollInFlight = true;
+      if (!silent && btn) { btn.disabled = true; btn.textContent = 'Memuat…'; }
       try {
-        const res = await apiGet('presensi-attended');
+        const res = await apiGet('presensi-attended', 0);
         if (res && Array.isArray(res.attended)) renderAttendedList(res.attended);
       } catch (ignore) {}
-      if (btn) { btn.disabled = false; btn.textContent = '↻ Segarkan'; }
+      attendedPollInFlight = false;
+      if (!silent && btn) { btn.disabled = false; btn.textContent = '↻ Segarkan'; }
     }
     function updateSigStatus(){
       const badge = document.getElementById('sigStatus');
@@ -1042,13 +1158,19 @@
     function applyEventData(data, fromCache){
       clearGlobalError();
       if (!data.open) {
+        stopAttendedAutoRefresh();
         const content = document.getElementById('content');
         content.innerHTML =
           '<div class="header-banner">' +
-            '<div class="brand">SIAF · ADMINISTRASI FAKULTAS</div>' +
-            '<h1 class="title">Presensi Ditutup</h1>' +
-            '<div class="meta">Presensi kegiatan ini sudah ditutup. Silakan hubungi panitia.</div>' +
-          '</div>';
+            HEADER_BEAMS_SVG +
+            '<div class="header-inner">' +
+              '<div class="brand-pill"><span class="brand-dot" aria-hidden="true"></span><span>PRESENSI ONLINE</span></div>' +
+              '<h1 class="title">Presensi Ditutup</h1>' +
+              '<div class="meta">Presensi kegiatan ini sudah ditutup. Silakan hubungi panitia.</div>' +
+              '<div class="state closed">Presensi Ditutup</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="card-body"></div>';
         return;
       }
       wireInteractiveFormOnce();
@@ -1058,22 +1180,28 @@
       const stateEl = document.getElementById('eventStateBadge');
       if (titleEl) titleEl.textContent = data.title || 'Presensi Online';
       if (metaEl) {
-        const dayDate = [data.day || '', data.date || ''].filter(Boolean).join(' · ');
-        metaEl.innerHTML = esc(dayDate) + (data.faculty ? (dayDate ? '<br>' : '') + esc(data.faculty) : '');
+        metaEl.textContent = formatBannerMeta(data) || 'Silakan isi nama dan tanda tangan di bawah ini.';
       }
       if (stateEl) {
-        stateEl.classList.remove('syncing');
+        stateEl.classList.remove('syncing', 'closed');
         stateEl.textContent = fromCache ? 'Presensi Dibuka · Menyegarkan…' : 'Presensi Dibuka';
       }
       allNames = (Array.isArray(data.names) ? data.names : []).slice().sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
       knownEmailSet = new Set(Array.isArray(data.knownEmailNames) ? data.knownEmailNames : []);
       emailRequired = Boolean(data.requireEmail);
+      rosterResolved = true;
       syncEmailRequirementUI();
       const hasRoster = allNames.length > 0;
       const rosterBlock = document.getElementById('rosterBlock');
       const rosterSubHint = document.getElementById('rosterSubHint');
       const manualLabel = document.getElementById('manualLabel');
+      const searchEl = document.getElementById('personSearch');
+      const manualEl = document.getElementById('manual');
       if (rosterBlock) rosterBlock.classList.toggle('hidden', !hasRoster);
+      if (!hasRoster && searchEl && searchEl.value.trim() && manualEl && !manualEl.value.trim()) {
+        manualEl.value = searchEl.value.trim();
+        searchEl.value = '';
+      }
       if (rosterSubHint && hasRoster) {
         rosterSubHint.textContent = 'Ketik nama Anda untuk memilih dari daftar peserta undangan (' + allNames.length + ' peserta).';
       }
@@ -1081,6 +1209,7 @@
         manualLabel.innerHTML = 'Nama Lengkap ' + (hasRoster ? '<span style="font-weight:500;color:#6e657d;font-size:13px">(jika tidak ada di daftar)</span>' : '<span style="color:#dc2626">*</span>');
       }
       renderAttendedList(data.attended || []);
+      renderNameResults();
       updateEmailAutoHint();
       applyDeviceLockUI();
       if (!fromCache) {
@@ -1288,14 +1417,21 @@
     }
 
     function renderFatalState(title, meta, errText, allowRetry){
+      stopAttendedAutoRefresh();
       const content = document.getElementById('content');
       content.innerHTML =
         '<div class="header-banner">' +
-          '<div class="brand">SIAF · ADMINISTRASI FAKULTAS</div>' +
-          '<h1 class="title">' + esc(title) + '</h1>' +
-          '<div class="meta">' + esc(meta) + '</div>' +
+          HEADER_BEAMS_SVG +
+          '<div class="header-inner">' +
+            '<div class="brand-pill"><span class="brand-dot" aria-hidden="true"></span><span>PRESENSI ONLINE</span></div>' +
+            '<h1 class="title">' + esc(title) + '</h1>' +
+            '<div class="meta">' + esc(meta) + '</div>' +
+            '<div class="state closed">Tidak Tersedia</div>' +
+          '</div>' +
         '</div>' +
-        (allowRetry ? '<button type="button" class="retry-btn" onclick="location.reload()">↻ Coba Muat Ulang</button>' : '');
+        '<div class="card-body">' +
+          (allowRetry ? '<button type="button" class="retry-btn" onclick="location.reload()">↻ Coba Muat Ulang</button>' : '') +
+        '</div>';
       if (errText) fail(errText);
     }
 
@@ -1325,9 +1461,31 @@
       if (cached) {
         applyEventData(cached, true);
       }
-      // 2. Tarik info kegiatan terbaru secara paralel di latar belakang
+      // 2. Gunakan permintaan early prefetch yang sudah berjalan sejak <head> (0ms overlap) atau fallback ke apiGet
       try {
-        const data = await apiGet('presensi-info');
+        let data = null;
+        if (BOOT_CTX.earlyInfo && BOOT_CTX.earlyInfo.promise) {
+          const earlyPromise = BOOT_CTX.earlyInfo.promise;
+          BOOT_CTX.earlyInfo = null;
+          try {
+            const res = await earlyPromise;
+            const text = await res.text();
+            let parsed = null;
+            try { parsed = JSON.parse(text); } catch (ignore) {}
+            if (res.ok && parsed && typeof parsed === 'object') {
+              if (parsed.ok === false) throw new Error(parsed.error || 'Gagal memuat data presensi.');
+              data = parsed;
+            }
+          } catch (earlyErr) {
+            // Jika error berasal dari respon bisnis server (mis. token tidak valid), teruskan langsung; jika jaringan gagal, coba ulang via apiGet.
+            if (earlyErr && earlyErr.message && !/abort|network|fetch/i.test(earlyErr.message)) {
+              throw earlyErr;
+            }
+          }
+        }
+        if (!data) {
+          data = await apiGet('presensi-info', 1);
+        }
         applyEventData(data, false);
       } catch (err) {
         const errMsg = err && err.message ? err.message : String(err);
@@ -1342,6 +1500,16 @@
     window.addEventListener('resize', () => resizeCanvas(false));
     window.addEventListener('load', () => resizeCanvas(false));
     window.addEventListener('pageshow', () => resizeCanvas(false));
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        const sec = document.getElementById('attendedSection');
+        if (sec && !sec.classList.contains('hidden')) refreshAttendedList(true);
+      }
+    });
+    window.addEventListener('online', () => {
+      const sec = document.getElementById('attendedSection');
+      if (sec && !sec.classList.contains('hidden')) refreshAttendedList(true);
+    });
     if (document.fonts && document.fonts.ready) { document.fonts.ready.then(() => resizeCanvas(false)); }
     bootPresensi();
   </script>
