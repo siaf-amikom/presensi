@@ -99,6 +99,12 @@
     .state.closed::before{background:#f87171;box-shadow:0 0 8px rgba(248,113,113,.7)}
     .state.syncing{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.32);color:#f3ebff}
     .state.syncing::before{background:#fde68a;box-shadow:0 0 8px rgba(253,230,138,.6);animation:pulseDot 1.1s ease-in-out infinite}
+    body.is-closed-page{display:flex;align-items:center;justify-content:center;padding:24px 16px;min-height:100vh}
+    body.is-closed-page .wrap{max-width:520px;width:100%}
+    .card.is-closed{min-height:auto;background:transparent;border:0;border-radius:22px;box-shadow:0 20px 48px rgba(42,16,84,.24)}
+    .header-banner.closed-banner{padding:32px 24px 30px;border-radius:22px}
+    .closed-icon-wrap{width:54px;height:54px;border-radius:50%;margin:16px 0 4px;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.11);border:1px solid rgba(255,255,255,.24);color:#fde68a;box-shadow:0 8px 22px rgba(20,6,44,.22)}
+    .closed-note{margin-top:16px;width:100%;max-width:410px;padding:12px 16px;border-radius:14px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);color:rgba(244,238,255,.92);font-size:13px;line-height:1.55;font-weight:500}
     @keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.85)}}
     .section-box{background:#faf8fd;border:1.5px solid #e6dff0;border-radius:14px;padding:14px;margin-bottom:14px}
     .section-box.active-mode{border-color:#54258a;background:#f7f3fc;box-shadow:0 0 0 3px rgba(84,37,138,.08)}
@@ -1157,22 +1163,33 @@
 
     function applyEventData(data, fromCache){
       clearGlobalError();
+      const cardEl = document.querySelector('.card');
       if (!data.open) {
         stopAttendedAutoRefresh();
+        document.body.classList.add('is-closed-page');
+        if (cardEl) cardEl.classList.add('is-closed');
+        const rawTitle = String(data.title || '').trim();
+        const hasEventTitle = Boolean(rawTitle && rawTitle.toLowerCase() !== 'presensi ditutup');
+        const metaLine = formatBannerMeta(data);
+        const lockSvg = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>';
+        if (hasEventTitle) document.title = rawTitle + ' | Presensi Ditutup';
         const content = document.getElementById('content');
         content.innerHTML =
-          '<div class="header-banner">' +
+          '<div class="header-banner closed-banner">' +
             HEADER_BEAMS_SVG +
             '<div class="header-inner">' +
               '<div class="brand-pill"><span class="brand-dot" aria-hidden="true"></span><span>PRESENSI ONLINE</span></div>' +
-              '<h1 class="title">Presensi Ditutup</h1>' +
-              '<div class="meta">Presensi kegiatan ini sudah ditutup. Silakan hubungi panitia.</div>' +
+              '<div class="closed-icon-wrap" aria-hidden="true">' + lockSvg + '</div>' +
+              '<h1 class="title">' + esc(hasEventTitle ? rawTitle : 'Presensi Ditutup') + '</h1>' +
+              (metaLine ? '<div class="meta">' + esc(metaLine) + '</div>' : '') +
               '<div class="state closed">Presensi Ditutup</div>' +
+              '<div class="closed-note">Sesi presensi untuk kegiatan ini telah ditutup oleh panitia. Silakan hubungi panitia jika memerlukan bantuan pencatatan kehadiran.</div>' +
             '</div>' +
-          '</div>' +
-          '<div class="card-body"></div>';
+          '</div>';
         return;
       }
+      document.body.classList.remove('is-closed-page');
+      if (cardEl) cardEl.classList.remove('is-closed');
       wireInteractiveFormOnce();
       if (data.title) document.title = data.title + ' | Presensi Online SIAF';
       const titleEl = document.getElementById('eventTitle');
