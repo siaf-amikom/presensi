@@ -99,6 +99,20 @@
     .popup-text{margin:0 0 18px;font-size:14px;color:#5f576d;line-height:1.5}
     .popup-btn{width:100%;border:0;border-radius:12px;background:linear-gradient(135deg,#54258a 0%,#3f1a6b 100%);color:#fff;padding:13px 16px;font-size:15.5px;font-weight:800;cursor:pointer;touch-action:manipulation;box-shadow:0 8px 18px rgba(84,37,138,.24);transition:transform .15s ease,box-shadow .15s ease}
     .popup-btn:active{transform:scale(.98)}
+    .popup-spinner-wrap{position:relative;width:68px;height:68px;margin:0 auto 14px;display:inline-flex;align-items:center;justify-content:center}
+    .popup-spinner-ring{position:absolute;inset:0;border-radius:50%;border:4.5px solid #efe7fa;border-top-color:#54258a;border-right-color:#8b5cf6;animation:popupSpin .85s cubic-bezier(.55,.15,.45,.85) infinite;will-change:transform}
+    .popup-spinner-ring-inner{position:absolute;inset:10px;border-radius:50%;border:3px solid transparent;border-bottom-color:#c4a7ec;border-left-color:#e08a24;animation:popupSpinReverse 1.25s linear infinite;will-change:transform}
+    .popup-spinner-core{width:14px;height:14px;border-radius:50%;background:linear-gradient(135deg,#54258a 0%,#7c3aed 100%);box-shadow:0 0 0 6px rgba(84,37,138,.12);animation:popupCorePulse 1.2s ease-in-out infinite}
+    .popup-loading-bar{position:relative;width:100%;height:5px;border-radius:999px;background:#efe7fa;overflow:hidden;margin:2px 0 4px}
+    .popup-loading-bar::after{content:"";position:absolute;top:0;bottom:0;left:0;width:44%;border-radius:999px;background:linear-gradient(90deg,#54258a 0%,#8b5cf6 55%,#e08a24 100%);animation:popupLoadingSweep 1.35s ease-in-out infinite;will-change:transform}
+    @keyframes popupSpin{to{transform:rotate(360deg)}}
+    @keyframes popupSpinReverse{to{transform:rotate(-360deg)}}
+    @keyframes popupCorePulse{0%,100%{transform:scale(.9);opacity:.78}50%{transform:scale(1.12);opacity:1}}
+    @keyframes popupLoadingSweep{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+    @media(prefers-reduced-motion:reduce){
+      .popup-spinner-ring{animation-duration:2.2s}
+      .popup-spinner-ring-inner,.popup-spinner-core,.popup-loading-bar::after{animation:none}
+    }
     @media(min-width:600px){
       body{padding:20px 16px}
       .wrap{max-width:560px}
@@ -167,7 +181,7 @@
           </div>
           <button class="submit" type="submit" id="send">Kirim Presensi</button>
         </form>
-        <section class="attended-card" id="attendedSection">
+        <section class="attended-card hidden" id="attendedSection">
           <div class="attended-head">
             <h2 class="attended-title">Peserta yang Sudah Presensi <span id="attendedCount" class="attended-count">0</span></h2>
             <button type="button" id="attendedRefreshBtn" class="attended-refresh" onclick="refreshAttendedList()">↻ Segarkan</button>
@@ -179,13 +193,25 @@
     </section>
   </main>
 
-  <div id="successPopupModal" class="popup-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="successPopupTitle" onclick="if(event.target===this)closeSuccessPopup()">
+  <div id="successPopupModal" class="popup-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="successPopupTitle" onclick="if(event.target===this&&!isPopupLoading)closeSuccessPopup()">
     <div class="popup-card">
-      <div class="check">✓</div>
-      <h2 id="successPopupTitle" class="popup-title">Presensi Berhasil</h2>
-      <div id="successPopupName" class="popup-name hidden"></div>
-      <p id="successPopupText" class="popup-text">Presensi Anda berhasil dicatat. Terima kasih telah mengisi daftar hadir.</p>
-      <button type="button" class="popup-btn" onclick="closeSuccessPopup()">Tutup &amp; Lihat Daftar Hadir</button>
+      <div id="popupLoadingView" class="hidden" aria-live="polite">
+        <div class="popup-spinner-wrap" aria-hidden="true">
+          <div class="popup-spinner-ring"></div>
+          <div class="popup-spinner-ring-inner"></div>
+          <div class="popup-spinner-core"></div>
+        </div>
+        <h2 id="loadingPopupTitle" class="popup-title">Menyimpan Presensi…</h2>
+        <p id="loadingPopupText" class="popup-text" style="margin-bottom:14px">Mohon tunggu sebentar, data kehadiran dan tanda tangan Anda sedang dicatat.</p>
+        <div class="popup-loading-bar" aria-hidden="true"></div>
+      </div>
+      <div id="popupSuccessView">
+        <div class="check">✓</div>
+        <h2 id="successPopupTitle" class="popup-title">Presensi Berhasil</h2>
+        <div id="successPopupName" class="popup-name hidden"></div>
+        <p id="successPopupText" class="popup-text">Presensi Anda berhasil dicatat. Terima kasih telah mengisi daftar hadir.</p>
+        <button type="button" class="popup-btn" onclick="closeSuccessPopup()">Tutup &amp; Lihat Daftar Hadir</button>
+      </div>
     </div>
   </div>
 
@@ -298,9 +324,11 @@
       const lock = getDeviceLock();
       const banner = document.getElementById('deviceLockBanner');
       const form = document.getElementById('attendanceForm');
+      const attendedSec = document.getElementById('attendedSection');
       if (!lock) {
         if (banner) banner.classList.add('hidden');
         if (form) form.classList.remove('hidden');
+        if (attendedSec) attendedSec.classList.add('hidden');
         return;
       }
       if (banner) {
@@ -315,6 +343,7 @@
         form.classList.add('hidden');
         Array.from(form.querySelectorAll('input,select,button')).forEach(el => { el.disabled = true; });
       }
+      if (attendedSec) attendedSec.classList.remove('hidden');
     }
     function fail(message){
       const el = document.getElementById('error');
@@ -424,8 +453,47 @@
       if (err) { err.textContent = ''; err.classList.add('hidden'); }
       clearGlobalError();
     }
-    function showSuccessPopup(title, name, message){
+    let isPopupLoading = false;
+    function showLoadingPopup(title, message){
+      isPopupLoading = true;
       const modal = document.getElementById('successPopupModal');
+      const loadingView = document.getElementById('popupLoadingView');
+      const successView = document.getElementById('popupSuccessView');
+      const tEl = document.getElementById('loadingPopupTitle');
+      const mEl = document.getElementById('loadingPopupText');
+      if (tEl) tEl.textContent = title || 'Menyimpan Presensi…';
+      if (mEl) mEl.textContent = message || 'Mohon tunggu sebentar, data kehadiran dan tanda tangan Anda sedang dicatat.';
+      if (loadingView) loadingView.classList.remove('hidden');
+      if (successView) successView.classList.add('hidden');
+      if (modal) {
+        modal.setAttribute('aria-busy', 'true');
+        modal.setAttribute('aria-labelledby', 'loadingPopupTitle');
+        const wasHidden = modal.classList.contains('hidden');
+        modal.classList.remove('is-closing', 'hidden');
+        if (wasHidden) {
+          const card = modal.querySelector('.popup-card');
+          if (card) { card.style.animation = 'none'; void card.offsetWidth; card.style.animation = ''; }
+        }
+      }
+    }
+    function hideLoadingPopup(){
+      isPopupLoading = false;
+      const modal = document.getElementById('successPopupModal');
+      const loadingView = document.getElementById('popupLoadingView');
+      const successView = document.getElementById('popupSuccessView');
+      if (modal) {
+        modal.setAttribute('aria-busy', 'false');
+        modal.classList.add('hidden');
+        modal.classList.remove('is-closing');
+      }
+      if (loadingView) loadingView.classList.add('hidden');
+      if (successView) successView.classList.remove('hidden');
+    }
+    function showSuccessPopup(title, name, message){
+      isPopupLoading = false;
+      const modal = document.getElementById('successPopupModal');
+      const loadingView = document.getElementById('popupLoadingView');
+      const successView = document.getElementById('popupSuccessView');
       const tEl = document.getElementById('successPopupTitle');
       const nEl = document.getElementById('successPopupName');
       const mEl = document.getElementById('successPopupText');
@@ -435,19 +503,25 @@
         else { nEl.textContent = ''; nEl.classList.add('hidden'); }
       }
       if (mEl) mEl.textContent = message || 'Presensi berhasil dicatat. Terima kasih telah mengisi daftar hadir.';
+      if (loadingView) loadingView.classList.add('hidden');
+      if (successView) successView.classList.remove('hidden');
       if (modal) {
+        const wasHidden = modal.classList.contains('hidden');
+        modal.setAttribute('aria-busy', 'false');
+        modal.setAttribute('aria-labelledby', 'successPopupTitle');
         modal.classList.remove('is-closing', 'hidden');
         const card = modal.querySelector('.popup-card');
         const chk = modal.querySelector('.check');
-        if (card) { card.style.animation = 'none'; void card.offsetWidth; card.style.animation = ''; }
+        if (wasHidden && card) { card.style.animation = 'none'; void card.offsetWidth; card.style.animation = ''; }
         if (chk) { chk.style.animation = 'none'; void chk.offsetWidth; chk.style.animation = ''; }
       }
     }
     function closeSuccessPopup(){
+      if (isPopupLoading) return;
       const modal = document.getElementById('successPopupModal');
       const scrollToList = () => {
         const sec = document.getElementById('attendedSection');
-        if (sec) { try { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (ignore) {} }
+        if (sec && !sec.classList.contains('hidden')) { try { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (ignore) {} }
       };
       if (!modal || modal.classList.contains('hidden')) { scrollToList(); return; }
       modal.classList.add('is-closing');
@@ -1172,7 +1246,8 @@
       const submittedName = candidateName;
       const button = document.getElementById('send');
       button.disabled = true;
-      button.textContent = 'Mengirim Presensi…';
+      button.textContent = 'Menyimpan Presensi…';
+      showLoadingPopup('Menyimpan Presensi…', 'Mohon tunggu sebentar, data kehadiran dan tanda tangan Anda sedang dicatat.');
       try {
         const result = await apiPostSubmit({
           token: TOKEN,
@@ -1205,6 +1280,7 @@
           : 'Presensi berhasil dicatat. Nama Anda kini tampil pada daftar peserta yang sudah presensi di bawah formulir.';
         showSuccessPopup(title, finalName, message);
       } catch (err) {
+        hideLoadingPopup();
         button.disabled = false;
         button.textContent = 'Kirim Presensi';
         fail(err && err.message ? err.message : String(err));
