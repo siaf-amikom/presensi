@@ -243,13 +243,14 @@
         <form id="attendanceForm" autocomplete="on" novalidate>
           <div id="rosterBlock">
             <div class="section-box" id="boxRegistered">
-              <label for="personSearch">Cari Nama Peserta Terdaftar</label>
-              <p class="sub-hint" id="rosterSubHint">Ketik nama Anda untuk memilih dari daftar peserta undangan.</p>
-              <input id="personSearch" type="search" autocomplete="off" placeholder="Ketik nama peserta…" aria-controls="personResults">
+              <label for="personSearch">Cari Nama Peserta Terdaftar <span style="color:#dc2626">*</span></label>
+              <p class="sub-hint" id="rosterSubHint">Wajib cari & pilih nama Anda dari daftar peserta undangan.</p>
+              <input id="personSearch" type="search" autocomplete="off" required aria-required="true" placeholder="Ketik nama peserta…" aria-controls="personResults">
               <select id="person" class="hidden" aria-hidden="true"><option value="">Pilih nama…</option></select>
               <div id="personResults" class="name-results" role="listbox" aria-label="Hasil pencarian nama peserta"><div class="name-empty"><span class="inline-spinner" aria-hidden="true"></span> Menyiapkan daftar nama peserta…</div></div>
               <p class="hint" id="personCount">Menyiapkan daftar peserta…</p>
               <div id="personSelected" class="selected-pill hidden"></div>
+              <div id="rosterFieldError" class="field-error-text hidden"></div>
             </div>
             <div class="or">ATAU INPUT MANUAL</div>
           </div>
@@ -542,8 +543,10 @@
         const el = document.getElementById(id);
         if (el) el.classList.remove('field-invalid');
       });
-      const err = document.getElementById('nameFieldError');
-      if (err) { err.textContent = ''; err.classList.add('hidden'); }
+      ['rosterFieldError', 'nameFieldError'].forEach(id => {
+        const err = document.getElementById(id);
+        if (err) { err.textContent = ''; err.classList.add('hidden'); }
+      });
       clearGlobalError();
     }
     function clearEmailValidation(){
@@ -1220,7 +1223,7 @@
         searchEl.value = '';
       }
       if (rosterSubHint && hasRoster) {
-        rosterSubHint.textContent = 'Ketik nama Anda untuk memilih dari daftar peserta undangan (' + allNames.length + ' peserta).';
+        rosterSubHint.textContent = 'Wajib cari & pilih nama Anda dari daftar peserta undangan (' + allNames.length + ' peserta).';
       }
       if (manualLabel) {
         manualLabel.innerHTML = 'Nama Lengkap ' + (hasRoster ? '<span style="font-weight:500;color:#6e657d;font-size:13px">(jika tidak ada di daftar)</span>' : '<span style="color:#dc2626">*</span>');
@@ -1319,6 +1322,7 @@
       const boxReg = document.getElementById('boxRegistered');
       const boxMan = document.getElementById('boxManual');
       const sigBox = document.getElementById('sigContainer');
+      const rosterErrEl = document.getElementById('rosterFieldError');
       const nameErrEl = document.getElementById('nameFieldError');
       const sigErrEl = document.getElementById('sigFieldError');
       if (boxEmail) boxEmail.classList.remove('field-invalid');
@@ -1339,17 +1343,28 @@
 
       let firstInvalidEl = null;
       if (!nameValid || isDuplicateLocal) {
-        if (boxMan) boxMan.classList.add('field-invalid');
-        if (manualEl) manualEl.classList.add('field-invalid');
-        if (boxReg && !selected) boxReg.classList.add('field-invalid');
-        if (searchEl && !selected) searchEl.classList.add('field-invalid');
-        if (nameErrEl) {
-          nameErrEl.textContent = isDuplicateLocal
-            ? '⚠ Nama ini sudah tercatat presensi pada kegiatan ini (hanya bisa presensi 1 kali).'
-            : '⚠ Nama peserta wajib dipilih dari daftar atau diisi manual.';
-          nameErrEl.classList.remove('hidden');
+        const rosterVisible = Boolean(boxReg && !document.getElementById('rosterBlock')?.classList.contains('hidden'));
+        if (rosterVisible && !selected) {
+          boxReg.classList.add('field-invalid');
+          if (searchEl) searchEl.classList.add('field-invalid');
+          if (rosterErrEl) {
+            rosterErrEl.textContent = isDuplicateLocal
+              ? '⚠ Nama ini sudah tercatat presensi pada kegiatan ini (hanya bisa presensi 1 kali).'
+              : '⚠ Wajib cari dan pilih nama Anda pada daftar peserta terdaftar (atau isi Nama Lengkap jika tidak ada di daftar).';
+            rosterErrEl.classList.remove('hidden');
+          }
         }
-        firstInvalidEl = boxMan || manualEl || boxReg;
+        if (boxMan && (!rosterVisible || isDuplicateLocal)) {
+          boxMan.classList.add('field-invalid');
+          if (manualEl) manualEl.classList.add('field-invalid');
+          if (nameErrEl) {
+            nameErrEl.textContent = isDuplicateLocal
+              ? '⚠ Nama ini sudah tercatat presensi pada kegiatan ini (hanya bisa presensi 1 kali).'
+              : '⚠ Nama peserta wajib dipilih dari daftar atau diisi manual.';
+            nameErrEl.classList.remove('hidden');
+          }
+        }
+        firstInvalidEl = (rosterVisible && !selected) ? boxReg : (boxMan || manualEl || boxReg);
       }
       if (!emailValid) {
         if (boxEmail) boxEmail.classList.add('field-invalid');
